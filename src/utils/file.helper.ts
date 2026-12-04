@@ -1,11 +1,12 @@
 import pdf from 'pdf-parse';
 import fs from 'fs/promises';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import path from 'path';
+import { getOpenAI } from '../lib/openai.ts';
 import { MODELS } from '../config/models.ts';
 
 export interface ExtractionResult {
   text: string;
-  strategy: 'pdf-parse' | 'pdfjs' | 'gemini-ocr';
+  strategy: 'pdf-parse' | 'pdfjs' | 'ai-ocr';
   pageCount?: number;
 }
 
@@ -86,34 +87,43 @@ async function extractWithPdfJs(buffer: Buffer): Promise<{ text: string; pageCou
   return { text: pages.join('\n\n'), pageCount };
 }
 
-async function extractWithGeminiOCR(buffer: Buffer): Promise<{ text: string }> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY;
-  if (!apiKey) throw new Error('No Gemini API key configured for OCR fallback');
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: MODELS.GENERATIVE });
-
+async function extractWithAIOCR(buffer: Buffer, filename: string): Promise<{ text: string }> {
   const base64Data = buffer.toString('base64');
 
-  const result = await model.generateContent([
+  const completion = await getOpenAI().chat.completions.create(
     {
-      inlineData: {
-        mimeType: 'application/pdf',
-        data: base64Data,
-      },
-    },
-    `Extract all content from this document with high fidelity. 
+      model: MODELS.GENERATIVE,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'file',
+              file: {
+                filename,
+                file_data: `data:application/pdf;base64,${base64Data}`,
+              },
+            },
+            {
+              type: 'text',
+              text: `Extract all content from this document with high fidelity. 
      - For TABLES: Convert them into valid Markdown table format.
      - For CHARTS/GRAPHS: Describe the data points and trends in detail.
      - For HEADINGS: Preserve the hierarchy.
      - TEXT: Extract all text exactly as written.
      
      Return the content in a clean, structured format. Do not add any conversational filler.`,
-  ]);
+            },
+          ],
+        },
+      ],
+    },
+    { timeout: 120000 }
+  );
 
-  const text = result.response.text();
+  const text = completion.choices[0]?.message?.content ?? '';
   if (!text || text.length < 10) {
-    throw new Error('Gemini OCR returned empty or insufficient content');
+    throw new Error('AI OCR returned empty or insufficient content');
   }
 
   return { text };
@@ -149,15 +159,15 @@ export const extractTextFromPDF = async (filePath: string): Promise<ExtractionRe
 
   console.log('[Extraction] No text layer found or text too short. Attempting AI Vision OCR...');
   try {
-    const { text } = await extractWithGeminiOCR(buffer);
+    const { text } = await extractWithAIOCR(buffer, path.basename(filePath) + '.pdf');
     const cleaned = normalizeText(text);
-    console.log(`[Extraction] 3. Gemini OCR found ${cleaned.length} characters`);
+    console.log(`[Extraction] 3. AI OCR found ${cleaned.length} characters`);
 
     if (isMeaningful(cleaned)) {
-      return { text: cleaned, strategy: 'gemini-ocr' };
+      return { text: cleaned, strategy: 'ai-ocr' };
     }
   } catch (err) {
-    console.error('[Extraction] [Gemini OCR error]:', (err as any).message);
+    console.error('[Extraction] [AI OCR error]:', (err as any).message);
   }
 
   throw new Error(

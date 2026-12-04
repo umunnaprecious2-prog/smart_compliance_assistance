@@ -23,7 +23,7 @@ async function clearEmbeddings() {
 
         console.log(`✓ Cleared embeddings from database`);
         console.log(`✓ ${count} chunks now have NULL embeddings`);
-        console.log("✓ Embeddings will be regenerated with OpenAI on next search");
+        console.log("✓ Run POST /api/admin/index to regenerate embeddings with OpenAI");
     } catch (error) {
         console.error("Error clearing embeddings:", error);
     } finally {

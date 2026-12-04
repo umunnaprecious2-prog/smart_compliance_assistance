@@ -1,10 +1,9 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getOpenAI } from "../lib/openai.ts";
 import { semanticSearch } from "./search.service.ts";
 import { redactPII, containsPII } from "../utils/pii-redactor.ts";
 import { getSessionMessages } from "./chat-history.service.ts";
 import { MODELS } from "../config/models.ts";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
 const generateFallbackResponse = async (question: string, chunks: any[]): Promise<string> => {
     if (!chunks || chunks.length === 0) {
@@ -111,28 +110,27 @@ QUESTION: ${redactedQuestion}
 ANSWER:
 `;
 
-        console.log("--- CONSTRUCTED PROMPT ---");
-        console.log(prompt);
-
-        if (!process.env.GEMINI_API_KEY) {
-            throw new Error("GEMINI_API_KEY is not configured");
+        // Prompts contain document text and user questions; only log them when explicitly enabled.
+        if (process.env.LOG_PROMPTS === "true") {
+            console.log("--- CONSTRUCTED PROMPT ---");
+            console.log(prompt);
         }
 
         const confidenceScore = calculateConfidence(relevantChunks, redactedQuestion, piiRedacted);
 
         let responseText: string;
         try {
-            const timeoutPromise = new Promise<string>((_, reject) =>
-                setTimeout(() => reject(new Error("API timeout after 30s")), 30000)
+            const completion = await getOpenAI().chat.completions.create(
+                {
+                    model: MODELS.GENERATIVE,
+                    messages: [{ role: "user", content: prompt }],
+                },
+                { timeout: 30000 }
             );
-
-            const chatPromise = (async () => {
-                const model = genAI.getGenerativeModel({ model: MODELS.GENERATIVE });
-                const result = await model.generateContent(prompt);
-                return result.response.text();
-            })();
-
-            responseText = await Promise.race([chatPromise, timeoutPromise]);
+            responseText = completion.choices[0]?.message?.content ?? "";
+            if (!responseText) {
+                throw new Error("OpenAI returned an empty response");
+            }
         } catch (apiError) {
             console.error("API Error (full details):", apiError);
             console.warn("Falling back to document excerpt response.");
@@ -213,48 +211,32 @@ QUESTION: ${question}
 ANSWER:
 `;
 
-        if (!process.env.GEMINI_API_KEY) {
-            throw new Error("GEMINI_API_KEY is not configured");
-        }
-
+        let yieldedAny = false;
         try {
-            const timeoutPromise = new Promise<AsyncGenerator<string>>((_resolve, reject) =>
-                setTimeout(() => reject(new Error("Stream API timeout after 30s")), 30000)
+            const stream = await getOpenAI().chat.completions.create(
+                {
+                    model: MODELS.GENERATIVE,
+                    messages: [{ role: "user", content: prompt }],
+                    stream: true,
+                },
+                { timeout: 30000 }
             );
 
-            const chatPromise = (async function* () {
-                try {
-                    const model = genAI.getGenerativeModel({ model: MODELS.GENERATIVE });
-                    const response = await model.generateContentStream(prompt);
-
-                    for await (const chunk of response.stream) {
-                        const text = chunk.text();
-                        if (text) {
-                            yield text;
-                        }
-                    }
-                } catch (apiError) {
-                    console.error("Stream Error (full details):", apiError);
-                    console.warn("Falling back to document excerpt stream.");
-                    for (const chunk of chunks) {
-                        let text = chunk.content.substring(0, 200);
-                        if (await containsPII(text)) {
-                            const redacted = await redactPII(text);
-                            text = redacted.redactedText;
-                        }
-                        yield text;
-                        yield "\n\n";
-                    }
+            for await (const part of stream) {
+                const text = part.choices[0]?.delta?.content;
+                if (text) {
+                    yieldedAny = true;
+                    yield text;
                 }
-            })();
-
-            const winner = await Promise.race([chatPromise, timeoutPromise]);
-
-            for await (const chunk of winner) {
-                yield chunk;
             }
         } catch (error) {
             console.warn("Stream generation error (using fallback):", (error as any).message);
+
+            // If part of the answer was already streamed, don't append excerpts to it.
+            if (yieldedAny) {
+                yield "\n\n[The response was interrupted. Please try again.]";
+                return;
+            }
 
             const confidence = calculateConfidence(chunks, question, piiRedacted);
             if (confidence < 0.3) {

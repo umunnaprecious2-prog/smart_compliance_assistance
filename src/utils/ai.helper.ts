@@ -1,27 +1,27 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY || "");
+import { getOpenAI, hasOpenAIKey } from "../lib/openai.ts";
+import { MODELS, EMBEDDING_DIMENSIONS } from "../config/models.ts";
 
 export const generateEmbedding = async (text: string): Promise<number[]> => {
-  if (process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY) {
-    try {
-      const timeoutPromise = new Promise<number[]>((_resolve, reject) =>
-        setTimeout(() => reject(new Error("Embedding API timeout after 5s")), 5000)
-      );
-
-      const embeddingPromise = (async () => {
-        const embeddingModel = process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-2";
-        const model = genAI.getGenerativeModel({ model: embeddingModel });
-        const result = await model.embedContent(text);
-        console.log(`[Embeddings] Using Gemini embeddings (${embeddingModel})`);
-        return result.embedding.values;
-      })();
-
-      return await Promise.race([embeddingPromise, timeoutPromise]);
-    } catch (error) {
-      console.warn("[Embeddings] Gemini embedding failed:", (error as any).message);
-    }
+  if (!hasOpenAIKey()) {
+    throw new Error("Embedding generation failed: OPENAI_API_KEY is not configured.");
   }
 
-  throw new Error("Embedding generation failed. Please configure GEMINI_API_KEY and ensure your API key has access to gemini-embedding-2.");
+  try {
+    const response = await getOpenAI().embeddings.create(
+      { model: MODELS.EMBEDDING, input: text },
+      { timeout: 15000 }
+    );
+    const vector = response.data[0].embedding;
+
+    if (vector.length !== EMBEDDING_DIMENSIONS) {
+      throw new Error(
+        `${MODELS.EMBEDDING} returned ${vector.length} dimensions, but the database expects ${EMBEDDING_DIMENSIONS}.`
+      );
+    }
+
+    return vector;
+  } catch (error) {
+    console.warn("[Embeddings] OpenAI embedding failed:", (error as any).message);
+    throw new Error(`Embedding generation failed with ${MODELS.EMBEDDING}: ${(error as any).message}`);
+  }
 };

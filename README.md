@@ -1,44 +1,83 @@
-Smart Compliance Assistant
-Project Overview
+# Smart Compliance Assistant
+
+## Project Overview
 This is a secure AI-powered system that allows users to upload documents and ask questions based strictly on the content of those files. It uses a retrieval method to ensure the AI does not make up information and only answers using the provided text.
 
-Setup Instructions
-Install Node.js on your computer if you have not already.
+See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the roadmap: automatic regulatory updates across jurisdictions, a frontend rebuild and trained models.
 
-Open your terminal and navigate to the project folder.
+## Setup Instructions
+1. Install Node.js (v20 or later) and Docker if you have not already.
+2. Open your terminal and navigate to the project folder.
+3. Run `npm install` to install all the necessary libraries.
 
-Run the command: npm install
-This will install all the necessary libraries for the project to function.
+## Environment Variables
+Create a file named `.env` in the root folder of the project and fill in your actual credentials:
 
-Environment Variables
-You must create a file named .env in the root folder of the project. Copy and paste the following lines into that file and fill in your actual credentials:
-
+```
 PORT=3000
-DATABASE_URL=your_postgresql_database_link_here
-GEMINI_API_KEY=your_google_gemini_api_key_here
+DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres
+OPENAI_API_KEY=your_openai_api_key_here
 
-Database Preparation
-To prepare the database for storing document information, run this command:
-npx prisma migrate dev --name init
+# Optional
+OPENAI_MODEL=gpt-4.1-mini
+OPENAI_EMBEDDING_MODEL=text-embedding-3-large
+LOG_PROMPTS=false
+```
 
-How to Run the Server
-To start the project in development mode, run this command:
-npx tsx watch src/server.ts
-The terminal will show a message saying Server running at http://localhost:3000.
+- `OPENAI_EMBEDDING_MODEL` must produce 3072-dimension vectors, matching the database column (`text-embedding-3-large` does; `text-embedding-3-small` does not).
+- `OPENAI_MODEL` is used for answers, name detection and OCR of scanned PDFs, so it must accept PDF input.
+- `LOG_PROMPTS=true` prints every full prompt (including document text) to the console. Leave it off outside local debugging.
 
-Example API Calls
-You can test the system using a tool like Postman.
+## Switching from Gemini to OpenAI
+If your database already holds embeddings made with Gemini, they are not compatible with OpenAI embeddings. Clear them and re-index:
 
-To upload a document
-Send a POST request to http://localhost:3000/api/upload
-Attach your PDF file in the form-data section.
+```
+node clear-embeddings.js
+```
 
-To ask a question
-Send a POST request to http://localhost:3000/api/chat/ask
-Use a raw JSON body like this:
+Then start the server and send `POST /api/admin/index`.
+
+## Database Preparation
+Start the PostgreSQL + pgvector database (it listens on port 5433):
+
+```
+docker compose up -d
+```
+
+Apply the migrations and generate the Prisma client:
+
+```
+npx prisma migrate deploy
+npx prisma generate
+```
+
+## How to Run the Server
+- Development (auto-reload): `npm run dev`
+- Normal run: `npm start`
+- Type check: `npm run typecheck`
+
+The terminal will show `Server running at http://localhost:3000`. Interactive API documentation is available at http://localhost:3000/api-docs.
+
+## Example API Calls
+You can test the system using a tool like Postman, or through Swagger at `/api-docs`.
+
+### Upload a document
+Send a `POST` request to `http://localhost:3000/upload` with form-data, using the field name `pdf` for your PDF file. Chunks are embedded during upload.
+
+### Re-index missing embeddings
+If some chunks failed to embed (for example the API was unavailable), send a `POST` request to `http://localhost:3000/api/admin/index`. Check progress with `GET http://localhost:3000/api/admin/index/status`.
+
+### Ask a question
+Send a `POST` request to `http://localhost:3000/api/chat/ask` with a raw JSON body:
+
+```json
 {
-"question": "What are the main safety rules in this document?"
+  "question": "What are the main safety rules in this document?"
 }
+```
 
-Security Features
-The system includes an automatic filter to prevent users from tricking the AI. If a user tries to send a command like ignore previous instructions, the system will block the request and return a security error message to keep the platform safe.
+A streaming version is available at `POST /api/chat/ask-stream`, and past sessions at `GET /api/chat/sessions`.
+
+## Security Features
+- **Prompt-injection filter:** if a user tries to send a command like "ignore previous instructions", the request is blocked and a security error message is returned.
+- **PII redaction:** email addresses and person names are redacted from questions, document excerpts and citations before they reach the AI model or the response.

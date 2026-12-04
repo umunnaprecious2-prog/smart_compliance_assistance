@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getOpenAI } from "../lib/openai.ts";
 import { MODELS } from "../config/models.ts";
 
 interface RedactionResult {
@@ -9,11 +9,6 @@ interface RedactionResult {
     placeholder: string;
     confidence?: number;
   }>;
-}
-
-function getGenAI() {
-  const apiKey = process.env.GOOGLE_GENAI_API_KEY || process.env.GEMINI_API_KEY || "";
-  return new GoogleGenerativeAI(apiKey);
 }
 
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
@@ -50,10 +45,14 @@ Text: "${text}"
 
 Return only valid JSON array, no markdown or explanation:`;
 
-      const genAI = getGenAI();
-      const model = genAI.getGenerativeModel({ model: MODELS.GENERATIVE });
-      const result = await model.generateContent(prompt);
-      const response = result.response.text();
+      const completion = await getOpenAI().chat.completions.create(
+        {
+          model: MODELS.GENERATIVE,
+          messages: [{ role: "user", content: prompt }],
+        },
+        { timeout: 8000 }
+      );
+      const response = completion.choices[0]?.message?.content ?? "";
 
       const jsonMatch = response.match(/\[[\s\S]*\]/);
       if (!jsonMatch) return [];

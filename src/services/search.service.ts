@@ -43,8 +43,8 @@ const keywordSearch = async (query: string, limit = 5, documentId?: number) => {
 };
 
 export const semanticSearch = async (query: string, limit = 5, documentId?: number) => {
-  if (!process.env.GOOGLE_GENAI_API_KEY && !process.env.GEMINI_API_KEY) {
-    throw new Error("API key required for search. Please configure GEMINI_API_KEY or run indexing first.");
+  if (!process.env.OPENAI_API_KEY) {
+    throw new Error("API key required for search. Please configure OPENAI_API_KEY.");
   }
 
   try {
