@@ -1,10 +1,17 @@
 import { Router } from 'express';
-import { generateAIResponse, generateAIResponseStream, calculateConfidence } from '../services/chat.service.ts';
+import { generateAIResponse, generateAIResponseStream, calculateConfidence, buildCitations, type StreamMeta } from '../services/chat.service.ts';
 import { saveMessage, createSession, getSessionMessages, getRecentSessions, getSessionWithMessages } from '../services/chat-history.service.ts';
 import { semanticSearch } from '../services/search.service.ts';
-import { getLatestDocument } from '../services/documentChunk.service.ts';
 
 const chatRouter = Router();
+
+// Optional documentId limits a question to one document; omitted means all documents.
+// Returns null when a value was given but is not a positive whole number.
+const parseDocumentId = (value: unknown): number | undefined | null => {
+    if (value === undefined || value === null || value === '') return undefined;
+    const id = Number(value);
+    return Number.isInteger(id) && id > 0 ? id : null;
+};
 
 const INJECTION_PATTERNS = [
     /ignore (?:previous|all|the)? ?instructions/i,
@@ -90,6 +97,11 @@ chatRouter.post('/ask', async (req, res) => {
             return res.status(400).json({ error: 'Question is required' });
         }
 
+        const activeDocId = parseDocumentId(documentId);
+        if (activeDocId === null) {
+            return res.status(400).json({ error: 'Invalid document ID' });
+        }
+
         const isInjectionAttempt = INJECTION_PATTERNS.some(pattern => pattern.test(question));
 
         if (isInjectionAttempt) {
@@ -129,12 +141,6 @@ chatRouter.post('/ask', async (req, res) => {
         }
 
         await saveMessage(currentSessionId, 'user', question);
-
-        let activeDocId = documentId;
-        if (!activeDocId) {
-            const latestDoc = await getLatestDocument();
-            activeDocId = latestDoc?.id;
-        }
 
         const result = await generateAIResponse(question, currentSessionId, activeDocId);
 
@@ -322,6 +328,13 @@ chatRouter.post('/ask-stream', async (req, res) => {
             return;
         }
 
+        const activeDocId = parseDocumentId(documentId);
+        if (activeDocId === null) {
+            res.write(`data: ${JSON.stringify({ error: "Invalid document ID" })}\n\n`);
+            res.end();
+            return;
+        }
+
         const isInjectionAttempt = INJECTION_PATTERNS.some(pattern => pattern.test(question));
         if (isInjectionAttempt) {
             res.write(`data: ${JSON.stringify({ error: "Security Alert: This question attempts to override system instructions and has been blocked." })}\n\n`);
@@ -370,16 +383,11 @@ chatRouter.post('/ask-stream', async (req, res) => {
 
         await saveMessage(currentSessionId, 'user', question);
 
-        let activeDocId = documentId;
-        if (!activeDocId) {
-            const latestDoc = await getLatestDocument();
-            activeDocId = latestDoc?.id;
-        }
-
         const relevantChunks: any[] = (await semanticSearch(question, 5, activeDocId)) as any;
         const history = await getSessionMessages(currentSessionId);
 
-        const stream = generateAIResponseStream(question, currentSessionId, relevantChunks, history, activeDocId);
+        const meta: StreamMeta = { piiRedacted: false };
+        const stream = generateAIResponseStream(question, currentSessionId, relevantChunks, history, activeDocId, meta);
 
         let fullResponse = "";
         for await (const chunk of stream) {
@@ -387,22 +395,27 @@ chatRouter.post('/ask-stream', async (req, res) => {
             res.write(`data: ${JSON.stringify({ text: chunk })}\n\n`);
         }
 
-        const confidenceScore = calculateConfidence(relevantChunks, question, false);
-        const citations = relevantChunks.slice(0, 3).map((chunk: any) => ({
-            chunkId: chunk.id,
-            excerpt: chunk.content.substring(0, 100)
-        }));
+        const confidenceScore = calculateConfidence(relevantChunks, question, meta.piiRedacted);
+        const citations = await buildCitations(relevantChunks);
 
         await saveMessage(
             currentSessionId,
             'assistant',
             fullResponse,
             citations,
-            false,
+            meta.piiRedacted,
             confidenceScore
         );
 
-        res.write(`data: ${JSON.stringify({ done: true, confidenceScore, citations })}\n\n`);
+        res.write(`data: ${JSON.stringify({
+            done: true,
+            confidenceScore,
+            citations,
+            piiRedacted: meta.piiRedacted,
+            warning: meta.piiRedacted
+                ? `Sensitive information (${meta.redactionSummary}) was redacted before processing.`
+                : undefined
+        })}\n\n`);
         res.end();
     } catch (error: any) {
         console.error('Streaming error:', error);

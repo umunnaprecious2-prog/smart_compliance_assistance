@@ -47,6 +47,51 @@ export const calculateConfidence = (chunks: any[], question: string, piiRedacted
     return score;
 };
 
+export interface StreamMeta {
+    piiRedacted: boolean;
+    redactionSummary?: string;
+}
+
+// Redacts names and emails from the question and the retrieved excerpts before they reach the model.
+const redactInputs = async (question: string, contextText: string) => {
+    let piiRedacted = false;
+    let emailCount = 0;
+    let nameCount = 0;
+
+    const redactIfNeeded = async (text: string): Promise<string> => {
+        if (!(await containsPII(text))) return text;
+        const result = await redactPII(text);
+        piiRedacted = true;
+        emailCount += result.detectedPII.filter(p => p.type === 'email').length;
+        nameCount += result.detectedPII.filter(p => p.type === 'name').length;
+        return result.redactedText;
+    };
+
+    const redactedQuestion = await redactIfNeeded(question);
+    const redactedContext = await redactIfNeeded(contextText);
+
+    const parts = [];
+    if (emailCount > 0) parts.push(`${emailCount} email(s)`);
+    if (nameCount > 0) parts.push(`${nameCount} name(s)`);
+
+    return {
+        question: redactedQuestion,
+        contextText: redactedContext,
+        piiRedacted,
+        redactionSummary: piiRedacted ? parts.join(', ') : undefined,
+    };
+};
+
+// Short, redacted excerpts of each retrieved chunk, returned to the user as sources.
+export const buildCitations = async (chunks: any[]) =>
+    Promise.all((chunks || []).map(async (c: any) => {
+        let excerpt = c.content.substring(0, 100);
+        if (await containsPII(excerpt)) {
+            excerpt = (await redactPII(excerpt)).redactedText;
+        }
+        return { chunkId: c.id, excerpt: excerpt + "..." };
+    }));
+
 export const generateAIResponse = async (question: string, sessionId?: number, documentId?: number) => {
     try {
         let conversationContext = '';
@@ -64,31 +109,10 @@ export const generateAIResponse = async (question: string, sessionId?: number, d
             ? relevantChunks.map((c: any) => `ID: ${c.id}\nContent: ${c.content}`).join("\n\n")
             : "No relevant document excerpts found.";
 
-        let piiRedacted = false;
-        let totalEmailCount = 0;
-        let totalNameCount = 0;
-        let redactedQuestion = question;
-
-        if (await containsPII(question)) {
-            const redactionResult = await redactPII(question);
-            redactedQuestion = redactionResult.redactedText;
-            piiRedacted = true;
-            totalEmailCount += redactionResult.detectedPII.filter(p => p.type === 'email').length;
-            totalNameCount += redactionResult.detectedPII.filter(p => p.type === 'name').length;
-        }
-
-        if (await containsPII(contextText)) {
-            const redactionResult = await redactPII(contextText);
-            contextText = redactionResult.redactedText;
-            piiRedacted = true;
-            totalEmailCount += redactionResult.detectedPII.filter(p => p.type === 'email').length;
-            totalNameCount += redactionResult.detectedPII.filter(p => p.type === 'name').length;
-        }
-
-        const redactionParts = [];
-        if (totalEmailCount > 0) redactionParts.push(`${totalEmailCount} email(s)`);
-        if (totalNameCount > 0) redactionParts.push(`${totalNameCount} name(s)`);
-        const redactionSummary = redactionParts.join(', ');
+        const redaction = await redactInputs(question, contextText);
+        const redactedQuestion = redaction.question;
+        contextText = redaction.contextText;
+        const { piiRedacted, redactionSummary } = redaction;
 
         const prompt = `
 You are a specialized compliance assistant for a data protection and regulatory platform. 
@@ -144,19 +168,9 @@ ANSWER:
 
         return {
             answer: responseText,
-            citations: await Promise.all(relevantChunks.map(async (c: any) => {
-                let excerpt = c.content.substring(0, 100);
-                if (await containsPII(excerpt)) {
-                    const redacted = await redactPII(excerpt);
-                    excerpt = redacted.redactedText;
-                }
-                return {
-                    chunkId: c.id,
-                    excerpt: excerpt + "..."
-                };
-            })),
+            citations: await buildCitations(relevantChunks),
             piiRedacted,
-            redactionSummary: piiRedacted ? redactionSummary : undefined,
+            redactionSummary,
             confidenceScore
         };
     } catch (error) {
@@ -170,7 +184,8 @@ export const generateAIResponseStream = async function* (
     sessionId: number,
     chunks: any[],
     history: any[],
-    documentId?: number
+    documentId?: number,
+    meta: StreamMeta = { piiRedacted: false }
 ): AsyncGenerator<string> {
     try {
         let conversationContext = '';
@@ -184,18 +199,13 @@ export const generateAIResponseStream = async function* (
             ? chunks.map((c: any) => `ID: ${c.id}\nContent: ${c.content}`).join("\n\n")
             : "No relevant document excerpts found.";
 
-        let piiRedacted = false;
-        if (await containsPII(question)) {
-            const redactionResult = await redactPII(question);
-            question = redactionResult.redactedText;
-            piiRedacted = true;
-        }
-
-        if (await containsPII(contextText)) {
-            const redactionResult = await redactPII(contextText);
-            contextText = redactionResult.redactedText;
-            piiRedacted = true;
-        }
+        const redaction = await redactInputs(question, contextText);
+        question = redaction.question;
+        contextText = redaction.contextText;
+        const piiRedacted = redaction.piiRedacted;
+        // Report back to the caller, which sends it to the client after the stream ends.
+        meta.piiRedacted = redaction.piiRedacted;
+        meta.redactionSummary = redaction.redactionSummary;
 
         const prompt = `
 You are a specialized compliance assistant. Answer using ONLY the provided excerpts.

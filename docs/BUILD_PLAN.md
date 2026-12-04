@@ -83,6 +83,12 @@ _Teaches: debugging an existing UI, handling API errors._
 
 **Done when:** a failed upload shows its error, citations sit inside their box, answers stream in, and the app works on a port other than 3000.
 
+**Also fixed while building this phase:**
+- The streaming endpoint returned unredacted citations and always reported "no PII"; it now redacts and warns like the standard endpoint.
+- Questions without a selected document searched only the most recent upload; they now search all documents.
+- `GET /upload` returned every document's full text; it now returns only id, filename, date and chunk count.
+- Non-PDF uploads were accepted, and the AI OCR fallback stored invented text for them; uploads are now checked for a real PDF header.
+
 ### Phase 1: Foundations in the Node app
 
 _Teaches: database design for versioned data, API design, securing endpoints._
@@ -226,7 +232,7 @@ Details should be confirmed on each source's developer page before building its 
 
 ## Progress
 
-- [ ] Phase 0: Frontend fixes
+- [x] Phase 0: Frontend fixes (2026-12-04)
 - [ ] Phase 1: Foundations in the Node app
 - [ ] Phase 2: Python pipeline and the US Federal Register
 - [ ] Phase 3: United Kingdom

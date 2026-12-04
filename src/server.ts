@@ -57,10 +57,14 @@ const swaggerOptions = {
               type: 'string',
               description: 'Original filename',
             },
-            uploadedAt: {
+            createdAt: {
               type: 'string',
               format: 'date-time',
               description: 'Upload timestamp',
+            },
+            chunkCount: {
+              type: 'number',
+              description: 'Number of chunks the document was split into',
             },
           },
         },

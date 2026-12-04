@@ -9,6 +9,17 @@ import { prisma } from '../lib/prisma.ts';
 const router = express.Router();
 const upload = multer({ dest: 'uploads/' });
 
+const isPdfFile = async (filePath: string): Promise<boolean> => {
+  const handle = await fs.open(filePath, 'r');
+  try {
+    const header = Buffer.alloc(5);
+    await handle.read(header, 0, 5, 0);
+    return header.toString('latin1') === '%PDF-';
+  } finally {
+    await handle.close();
+  }
+};
+
 /**
  * @swagger
  * /upload:
@@ -30,8 +41,17 @@ const upload = multer({ dest: 'uploads/' });
  *         description: Internal server error
  */
 router.get('/', async (req, res) => {
-  const result = await prisma.document.findMany();
-  res.json(result);
+  try {
+    // List metadata only: never send every document's full text to the browser.
+    const documents = await prisma.document.findMany({
+      select: { id: true, filename: true, createdAt: true, _count: { select: { chunks: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(documents.map(({ _count, ...doc }) => ({ ...doc, chunkCount: _count.chunks })));
+  } catch (error) {
+    console.error('List Documents Error:', error);
+    res.status(500).json({ error: 'Failed to list documents' });
+  }
 });
 
 /**
@@ -99,6 +119,12 @@ router.post('/', upload.single('pdf'), async (req, res) => {
 
   try {
     console.log('File received:', req.file.originalname);
+
+    // Every PDF starts with "%PDF-". Rejecting anything else stops the AI OCR fallback
+    // from "extracting" made-up text from non-PDF files.
+    if (!(await isPdfFile(req.file.path))) {
+      return res.status(400).json({ error: 'Only PDF files are supported' });
+    }
 
     let extraction: Awaited<ReturnType<typeof extractTextFromPDF>>;
     let chunkingMetrics: Awaited<ReturnType<typeof semanticChunkWithMetrics>>;

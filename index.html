@@ -3,11 +3,12 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Smart Compliance Assistant</title>
     <style>
         body {
             font-family: sans-serif;
-            max-width: 800px;
+            max-width: 1000px;
             margin: 40px auto;
             padding: 20px;
             line-height: 1.6;
@@ -26,16 +27,24 @@
             color: #2c3e50;
             border-bottom: 2px solid #eee;
             padding-bottom: 10px;
+            margin-top: 0;
+        }
+
+        h3 {
+            margin-top: 0;
+            color: #2c3e50;
         }
 
         input[type="file"],
-        input[type="text"] {
+        input[type="text"],
+        select {
             width: 100%;
             padding: 10px;
             margin: 10px 0;
             border: 1px solid #ddd;
             border-radius: 4px;
             box-sizing: border-box;
+            font-size: 1em;
         }
 
         button {
@@ -45,14 +54,73 @@
             padding: 10px 20px;
             border-radius: 4px;
             cursor: pointer;
+            font-size: 1em;
         }
 
         button:hover {
             background: #2980b9;
         }
 
+        button:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        .layout {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .sidebar {
+            width: 260px;
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 760px) {
+            .layout {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+            }
+        }
+
+        .status {
+            margin: 8px 0 0;
+            font-size: 0.95em;
+        }
+
+        .status.success {
+            color: #27ae60;
+        }
+
+        .status.error {
+            color: #c0392b;
+        }
+
+        .status.info {
+            color: #7f8c8d;
+        }
+
+        .ask-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .ask-row input {
+            flex: 1;
+        }
+
         #chatbox {
-            height: 300px;
+            height: 420px;
             overflow-y: auto;
             border: 1px solid #eee;
             padding: 10px;
@@ -60,17 +128,43 @@
             margin-top: 10px;
         }
 
-        .citation {
-            font-size: 0.85em;
+        .empty-hint {
+            color: #999;
+        }
+
+        .user-message,
+        .ai-response {
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .user-message {
+            background: #e8f5e9;
+            border-left: 4px solid #27ae60;
+        }
+
+        .ai-response {
+            background: #e8f4f8;
+            border-left: 4px solid #3498db;
+        }
+
+        .ai-response.thinking .answer-text::after {
+            content: "Thinking…";
             color: #7f8c8d;
             font-style: italic;
-            display: block;
-            margin-top: 5px;
+        }
+
+        .error-message {
+            color: #c0392b;
+            margin: 10px 0;
         }
 
         .response-metadata {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
             gap: 10px;
             margin: 10px 0;
             padding: 10px;
@@ -112,22 +206,6 @@
             transition: all 0.3s ease;
         }
 
-        .ai-response {
-            background: #e8f4f8;
-            border-left: 4px solid #3498db;
-            padding: 12px;
-            margin: 10px 0;
-            border-radius: 4px;
-        }
-
-        .user-message {
-            background: #e8f5e9;
-            border-left: 4px solid #27ae60;
-            padding: 12px;
-            margin: 10px 0;
-            border-radius: 4px;
-        }
-
         .pii-warning {
             background: #fff3cd;
             border: 1px solid #ffc107;
@@ -142,7 +220,7 @@
             border: 1px solid #dee2e6;
             border-radius: 4px;
             padding: 10px;
-            margin-top: 10px;
+            margin: 10px 0;
         }
 
         .citation-item {
@@ -165,13 +243,20 @@
             padding: 2px 8px;
             border-radius: 3px;
             font-size: 0.8em;
-            margin-right: 5px;
         }
 
-        #sessionsList {
+        .list {
             font-size: 0.9em;
-            max-height: calc(500px - 50px);
+            max-height: 320px;
             overflow-y: auto;
+        }
+
+        .list-item {
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            margin: 5px 0;
+            border-radius: 4px;
+            overflow-wrap: anywhere;
         }
 
         .session-item {
@@ -183,6 +268,26 @@
             background: #ecf0f1;
             transform: translateX(2px);
         }
+
+        .session-item.active {
+            border-color: #3498db;
+            background: #eaf4fb;
+        }
+
+        .list-item small {
+            display: block;
+            color: #999;
+        }
+
+        .new-chat {
+            margin-top: 10px;
+            width: 100%;
+            background: #27ae60;
+        }
+
+        .new-chat:hover {
+            background: #219150;
+        }
     </style>
 </head>
 
@@ -190,234 +295,463 @@
 
     <h1>Smart Compliance Assistant</h1>
 
-    <div class="card">
-        <h2>1. Upload Document</h2>
-        <input type="file" id="fileInput" accept=".pdf">
-        <button onclick="uploadFile()">Upload PDF</button>
-        <p id="uploadStatus"></p>
-    </div>
-
-    <div style="display: flex; gap: 20px;">
-        <div style="flex: 1;">
+    <div class="layout">
+        <div class="main">
             <div class="card">
-                <h2>2. Ask a Question & Get Answer</h2>
-                <input type="text" id="questionInput" placeholder="Ask about the document...">
-                <button onclick="askQuestion()">Submit Question</button>
-                <div id="chatbox"></div>
+                <h2>1. Upload Document</h2>
+                <input type="file" id="fileInput" accept=".pdf,application/pdf">
+                <button id="uploadButton">Upload PDF</button>
+                <p id="uploadStatus" class="status" role="status"></p>
+            </div>
+
+            <div class="card">
+                <h2>2. Ask a Question</h2>
+                <label for="documentSelect">Search in</label>
+                <select id="documentSelect">
+                    <option value="">All documents</option>
+                </select>
+                <form id="askForm" class="ask-row">
+                    <input type="text" id="questionInput" placeholder="Ask about your documents..." autocomplete="off">
+                    <button type="submit" id="askButton">Ask</button>
+                </form>
+                <div id="chatbox" aria-live="polite">
+                    <p class="empty-hint">Upload a PDF, then ask a question about it.</p>
+                </div>
             </div>
         </div>
-        <div class="card" style="width: 250px; height: fit-content;">
-            <div id="sessionsList"></div>
-            <button onclick="startNewChat()" style="margin-top: 10px; width: 100%; background: #27ae60;">
-                + New Chat
-            </button>
+
+        <div class="sidebar">
+            <div class="card">
+                <h3>Documents</h3>
+                <div id="documentsList" class="list"></div>
+            </div>
+            <div class="card">
+                <h3>Past Conversations</h3>
+                <div id="sessionsList" class="list"></div>
+                <button id="newChatButton" class="new-chat">+ New Chat</button>
+            </div>
         </div>
     </div>
 
     <script>
-        const API_BASE = "http://localhost:3000/api";
-        let currentSessionId = localStorage.getItem('currentSessionId') || null;
+        // Relative URLs: the page is served by the API server, so this works on any host or port.
+        const API_BASE = "/api";
+        const UPLOAD_URL = "/upload";
 
-        function escapeHtml(unsafe) {
-            return String(unsafe).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        let currentSessionId = localStorage.getItem('currentSessionId') || null;
+        let isAsking = false;
+
+        const $ = (id) => document.getElementById(id);
+
+        // Creates an element with optional class and text. textContent never interprets HTML,
+        // so document text and AI output cannot inject markup into the page.
+        function el(tag, className, text) {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined && text !== null) node.textContent = text;
+            return node;
         }
 
-        async function loadSessions() {
+        function setStatus(node, message, kind) {
+            node.textContent = message;
+            node.className = `status ${kind}`;
+        }
+
+        function formatDate(value) {
+            return value ? new Date(value).toLocaleDateString() : '';
+        }
+
+        // Reads a JSON response; falls back to a plain message when the body is not JSON.
+        async function readJson(response) {
             try {
-                const response = await fetch(`${API_BASE}/chat/sessions`);
-                const result = await response.json();
-                
-                if (!response.ok) {
-                    console.error('Server error:', result);
-                    return;
-                }
-                
-                const sessionsList = document.getElementById('sessionsList');
-                sessionsList.innerHTML = '<h3>Past Conversations</h3>';
-                
-                if (!result.sessions || result.sessions.length === 0) {
-                    sessionsList.innerHTML += '<p style="color:#999;">No sessions yet</p>';
-                    return;
-                }
-                
-                result.sessions.forEach(session => {
-                    const sessionDiv = document.createElement('div');
-                    sessionDiv.className = 'session-item';
-                    sessionDiv.innerHTML = `
-                        <div onclick="loadSession(${session.id})" style="cursor:pointer; padding:10px; border: 1px solid #ddd; margin:5px; border-radius:4px;">
-                            <strong>${escapeHtml(session.title)}</strong>
-                            <small style="display:block; color:#999;">${new Date(session.updatedAt).toLocaleDateString()}</small>
-                        </div>
-                    `;
-                    sessionsList.appendChild(sessionDiv);
-                });
-            } catch (err) {
-                console.error('Error loading sessions:', err);
+                return await response.json();
+            } catch {
+                return { error: `Server returned ${response.status} ${response.statusText}` };
             }
         }
 
-        async function loadSession(sessionId) {
+        function scrollChatToBottom() {
+            const chatbox = $('chatbox');
+            chatbox.scrollTop = chatbox.scrollHeight;
+        }
+
+        function clearEmptyHint() {
+            const hint = $('chatbox').querySelector('.empty-hint');
+            if (hint) hint.remove();
+        }
+
+        // ---------- Documents ----------
+
+        async function loadDocuments() {
+            const list = $('documentsList');
+            const select = $('documentSelect');
+            const selected = select.value;
+
             try {
-                const response = await fetch(`${API_BASE}/chat/session/${sessionId}`);
-                const result = await response.json();
-                
-                currentSessionId = sessionId;
-                localStorage.setItem('currentSessionId', sessionId);
-                
-                const chatbox = document.getElementById('chatbox');
-                chatbox.innerHTML = '';
-                
+                const response = await fetch(UPLOAD_URL);
+                const documents = await readJson(response);
+                if (!response.ok) throw new Error(documents.error || 'Failed to load documents');
+
+                list.replaceChildren();
+                select.replaceChildren(el('option', null, 'All documents'));
+                select.firstChild.value = '';
+
+                if (documents.length === 0) {
+                    list.append(el('p', 'empty-hint', 'No documents yet'));
+                }
+
+                documents.forEach(doc => {
+                    const item = el('div', 'list-item');
+                    item.append(el('strong', null, doc.filename));
+                    item.append(el('small', null, `${doc.chunkCount} chunks · ${formatDate(doc.createdAt)}`));
+                    list.append(item);
+
+                    const option = el('option', null, doc.filename);
+                    option.value = String(doc.id);
+                    select.append(option);
+                });
+
+                // Keep the previous choice if that document still exists.
+                if ([...select.options].some(o => o.value === selected)) {
+                    select.value = selected;
+                }
+            } catch (err) {
+                list.replaceChildren(el('p', 'error-message', err.message));
+            }
+        }
+
+        async function uploadFile() {
+            const fileInput = $('fileInput');
+            const status = $('uploadStatus');
+            const button = $('uploadButton');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                setStatus(status, 'Select a PDF file first.', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('pdf', file);
+
+            button.disabled = true;
+            setStatus(status, `Uploading and indexing "${file.name}"... this can take a minute for large files.`, 'info');
+
+            try {
+                const response = await fetch(UPLOAD_URL, { method: 'POST', body: formData });
+                const result = await readJson(response);
+
+                if (!response.ok) {
+                    const detail = result.detail ? ` (${result.detail})` : '';
+                    setStatus(status, `Upload failed: ${result.error || 'Unknown error'}${detail}`, 'error');
+                    return;
+                }
+
+                setStatus(status, `Uploaded "${file.name}": ${result.chunksCount} chunks indexed.`, 'success');
+                fileInput.value = '';
+                await loadDocuments();
+                $('documentSelect').value = String(result.documentId);
+            } catch {
+                setStatus(status, 'Upload failed: could not reach the server. Make sure it is running.', 'error');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        // ---------- Chat rendering ----------
+
+        function appendUserMessage(text) {
+            clearEmptyHint();
+            const message = el('div', 'user-message');
+            message.append(el('strong', null, 'You: '), document.createTextNode(text));
+            $('chatbox').append(message);
+            scrollChatToBottom();
+        }
+
+        // Returns the element whose text is filled in as the answer streams.
+        function appendAssistantMessage(text) {
+            clearEmptyHint();
+            const message = el('div', 'ai-response');
+            const answer = el('span', 'answer-text', text || '');
+            message.append(el('strong', null, 'AI Assistant: '), answer);
+            $('chatbox').append(message);
+            scrollChatToBottom();
+            return { message, answer };
+        }
+
+        function appendError(text) {
+            clearEmptyHint();
+            $('chatbox').append(el('p', 'error-message', `Error: ${text}`));
+            scrollChatToBottom();
+        }
+
+        function confidenceColor(score) {
+            if (score > 0.7) return '#27ae60';
+            if (score > 0.4) return '#f39c12';
+            return '#e74c3c';
+        }
+
+        function metadataItem(label, valueNode) {
+            const item = el('div', 'metadata-item');
+            item.append(el('span', 'metadata-label', label), valueNode);
+            return item;
+        }
+
+        // Confidence, privacy notice and citations shown under an answer.
+        function appendAnswerDetails({ sessionId, confidenceScore, piiRedacted, warning, citations }) {
+            const chatbox = $('chatbox');
+
+            if (warning) {
+                const notice = el('div', 'pii-warning');
+                notice.append(el('strong', null, '⚠️ Privacy Protection: '), document.createTextNode(warning));
+                chatbox.append(notice);
+            }
+
+            const metadata = el('div', 'response-metadata');
+
+            if (sessionId) {
+                const value = el('span', 'metadata-value');
+                value.append(el('span', 'session-badge', String(sessionId)));
+                metadata.append(metadataItem('Session', value));
+            }
+
+            if (typeof confidenceScore === 'number') {
+                const percent = Math.round(confidenceScore * 100);
+                const color = confidenceColor(confidenceScore);
+                const value = el('div', 'metadata-value');
+                const text = el('span', null, `${percent}%`);
+                text.style.color = color;
+                text.style.fontWeight = 'bold';
+                const bar = el('div', 'confidence-bar');
+                const fill = el('div', 'confidence-fill');
+                fill.style.width = `${percent}%`;
+                fill.style.background = color;
+                bar.append(fill);
+                value.append(text, bar);
+                metadata.append(metadataItem('Confidence', value));
+            }
+
+            if (typeof piiRedacted === 'boolean') {
+                metadata.append(metadataItem('PII Redacted', el('span', 'metadata-value', piiRedacted ? '✓ Yes' : '✗ No')));
+            }
+
+            if (metadata.childElementCount > 0) chatbox.append(metadata);
+
+            if (citations && citations.length > 0) {
+                const section = el('div', 'citations-section');
+                section.append(el('strong', null, `📚 Sources (${citations.length})`));
+                citations.forEach(c => {
+                    const item = el('div', 'citation-item');
+                    item.append(el('span', 'citation-id', `Chunk #${c.chunkId}: `), document.createTextNode(c.excerpt));
+                    section.append(item);
+                });
+                chatbox.append(section);
+            }
+
+            scrollChatToBottom();
+        }
+
+        // ---------- Sessions ----------
+
+        function setCurrentSession(id) {
+            currentSessionId = id ? String(id) : null;
+            if (currentSessionId) {
+                localStorage.setItem('currentSessionId', currentSessionId);
+            } else {
+                localStorage.removeItem('currentSessionId');
+            }
+            document.querySelectorAll('.session-item').forEach(item => {
+                item.classList.toggle('active', item.dataset.id === currentSessionId);
+            });
+        }
+
+        async function loadSessions() {
+            const list = $('sessionsList');
+            try {
+                const response = await fetch(`${API_BASE}/chat/sessions`);
+                const result = await readJson(response);
+                if (!response.ok) throw new Error(result.error || 'Failed to load conversations');
+
+                list.replaceChildren();
+                if (!result.sessions || result.sessions.length === 0) {
+                    list.append(el('p', 'empty-hint', 'No conversations yet'));
+                    return;
+                }
+
+                result.sessions.forEach(session => {
+                    const item = el('div', 'list-item session-item');
+                    item.dataset.id = String(session.id);
+                    item.classList.toggle('active', item.dataset.id === currentSessionId);
+                    item.append(el('strong', null, session.title || 'Untitled conversation'));
+                    item.append(el('small', null, formatDate(session.updatedAt)));
+                    item.addEventListener('click', () => loadSession(session.id));
+                    list.append(item);
+                });
+            } catch (err) {
+                list.replaceChildren(el('p', 'error-message', err.message));
+            }
+        }
+
+        // quiet: used on page load, where a remembered conversation may have been deleted.
+        async function loadSession(sessionId, { quiet = false } = {}) {
+            if (isAsking) return;
+            const chatbox = $('chatbox');
+
+            try {
+                const response = await fetch(`${API_BASE}/chat/session/${encodeURIComponent(sessionId)}`);
+                const result = await readJson(response);
+                if (!response.ok) throw new Error(result.error || 'Failed to load conversation');
+
+                setCurrentSession(sessionId);
+                chatbox.replaceChildren();
+
                 result.messages.forEach(msg => {
-                    const role = msg.role === 'user' ? 'You' : 'AI';
                     if (msg.role === 'user') {
-                        chatbox.innerHTML += `<div class="user-message"><strong>You:</strong> ${escapeHtml(msg.content)}</div>`;
+                        appendUserMessage(msg.content);
                     } else {
-                        chatbox.innerHTML += `<div class="ai-response"><strong>AI Assistant:</strong> ${escapeHtml(msg.content)}</div>`;
-                        
-                        if (msg.confidenceScore !== null && msg.confidenceScore !== undefined) {
-                            const confidencePercent = (msg.confidenceScore * 100).toFixed(0);
-                            const confidenceColor = msg.confidenceScore > 0.7 ? '#27ae60' : 
-                                                   msg.confidenceScore > 0.4 ? '#f39c12' : '#e74c3c';
-                            const fillWidth = (msg.confidenceScore * 100).toFixed(0);
-                            chatbox.innerHTML += `
-                                <div class="response-metadata">
-                                    <div class="metadata-item">
-                                        <span class="metadata-label">Confidence Score</span>
-                                        <div class="metadata-value" style="color:${confidenceColor}; font-weight:bold;">${confidencePercent}%</div>
-                                        <div class="confidence-bar">
-                                            <div class="confidence-fill" style="width:${fillWidth}%; background:${confidenceColor};"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            `;
-                        }
-                        
-                        if (msg.citations && msg.citations.length > 0) {
-                            chatbox.innerHTML += `<div class="citations-section"><strong>📚 Source Citations:</strong>`;
-                            msg.citations.forEach(c => {
-                                chatbox.innerHTML += `
-                                    <div class="citation-item">
-                                        <span class="citation-id">Chunk #${c.chunkId}</span>: ${escapeHtml(c.excerpt)}...
-                                    </div>
-                                `;
-                            });
-                            chatbox.innerHTML += `</div>`;
-                        }
+                        appendAssistantMessage(msg.content);
+                        appendAnswerDetails({
+                            confidenceScore: msg.confidenceScore ?? undefined,
+                            piiRedacted: msg.piiRedacted,
+                            citations: msg.citations,
+                        });
                     }
                 });
-                chatbox.scrollTop = chatbox.scrollHeight;
             } catch (err) {
-                console.error('Error loading session:', err);
+                if (quiet) {
+                    startNewChat();
+                } else {
+                    appendError(err.message);
+                }
             }
         }
 
         function startNewChat() {
-            currentSessionId = null;
-            localStorage.removeItem('currentSessionId');
-            document.getElementById('chatbox').innerHTML = '';
-            loadSessions();
+            if (isAsking) return;
+            setCurrentSession(null);
+            $('chatbox').replaceChildren(el('p', 'empty-hint', 'New conversation. Ask a question to begin.'));
         }
 
-        async function uploadFile() {
-            const fileInput = document.getElementById('fileInput');
-            const status = document.getElementById('uploadStatus');
-            if (!fileInput.files[0]) return alert("Select a file first");
+        // ---------- Asking (streaming) ----------
 
-            const formData = new FormData();
-            formData.append('pdf', fileInput.files[0]);
+        // Reads Server-Sent Events from a fetch response and calls onEvent for each JSON payload.
+        async function readEventStream(response, onEvent) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
 
-            status.innerText = "Uploading and indexing...";
-            try {
-                const response = await fetch(`http://localhost:3000/upload`, { method: 'POST', body: formData });
-                const result = await response.json();
-                status.innerText = "Upload Successful!";
-            } catch (err) {
-                status.innerText = "Upload failed. Make sure server is running.";
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+
+                // Events are separated by a blank line.
+                let boundary;
+                while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+                    const rawEvent = buffer.slice(0, boundary);
+                    buffer = buffer.slice(boundary + 2);
+
+                    const data = rawEvent
+                        .split('\n')
+                        .filter(line => line.startsWith('data:'))
+                        .map(line => line.slice(5).trim())
+                        .join('');
+                    if (data) onEvent(JSON.parse(data));
+                }
             }
         }
 
-        async function askQuestion() {
-            const questionInput = document.getElementById('questionInput');
-            const chatbox = document.getElementById('chatbox');
-            const question = questionInput.value;
+        async function askQuestion(event) {
+            event.preventDefault();
+            if (isAsking) return;
+
+            const questionInput = $('questionInput');
+            const question = questionInput.value.trim();
             if (!question) return;
 
-            chatbox.innerHTML += `<div class="user-message"><strong>You:</strong> ${escapeHtml(question)}</div>`;
-            questionInput.value = "";
+            const documentId = $('documentSelect').value;
+            const askButton = $('askButton');
+
+            isAsking = true;
+            askButton.disabled = true;
+            questionInput.value = '';
+            appendUserMessage(question);
+
+            const { message, answer } = appendAssistantMessage('');
+            message.classList.add('thinking');
+            let receivedText = false;
+            let finished = false;
 
             try {
-                const response = await fetch(`${API_BASE}/chat/ask`, {
+                const response = await fetch(`${API_BASE}/chat/ask-stream`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
+                    body: JSON.stringify({
                         question,
-                        sessionId: currentSessionId
-                    })
+                        sessionId: currentSessionId,
+                        documentId: documentId || undefined,
+                    }),
                 });
-                const result = await response.json();
 
-                if (result.sessionId) {
-                    currentSessionId = result.sessionId;
-                    localStorage.setItem('currentSessionId', result.sessionId);
+                if (!response.ok || !response.body) {
+                    const result = await readJson(response);
+                    throw new Error(result.error || `Server returned ${response.status}`);
                 }
 
-                if (result.error) {
-                    chatbox.innerHTML += `<p style="color:red"><strong>Error:</strong> ${escapeHtml(result.error)}</p>`;
-                } else {
-                    chatbox.innerHTML += `<div class="ai-response"><strong>AI Assistant:</strong> ${escapeHtml(result.answer)}</div>`;
-                    
-                    if (result.warning) {
-                        chatbox.innerHTML += `<div class="pii-warning"><strong>⚠️ Privacy Protection:</strong> ${escapeHtml(result.warning)}</div>`;
+                await readEventStream(response, (data) => {
+                    if (data.error) {
+                        throw new Error(data.error);
                     }
-
-                    const confidencePercent = (result.confidenceScore * 100).toFixed(0);
-                    const confidenceColor = result.confidenceScore > 0.7 ? '#27ae60' : 
-                                           result.confidenceScore > 0.4 ? '#f39c12' : '#e74c3c';
-                    const fillWidth = (result.confidenceScore * 100).toFixed(0);
-                    
-                    chatbox.innerHTML += `
-                        <div class="response-metadata">
-                            <div class="metadata-item">
-                                <span class="metadata-label">Session ID</span>
-                                <span class="metadata-value"><span class="session-badge">${escapeHtml(result.sessionId)}</span></span>
-                            </div>
-                            <div class="metadata-item">
-                                <span class="metadata-label">Confidence Score</span>
-                                <div class="metadata-value" style="color:${confidenceColor}; font-weight:bold;">${confidencePercent}%</div>
-                                <div class="confidence-bar">
-                                    <div class="confidence-fill" style="width:${fillWidth}%; background:${confidenceColor};"></div>
-                                </div>
-                            </div>
-                            <div class="metadata-item">
-                                <span class="metadata-label">PII Redacted</span>
-                                <span class="metadata-value">${result.piiRedacted ? '✓ Yes' : '✗ No'}</span>
-                            </div>
-                        </div>
-                    `;
-                    
-                    if (result.citations && result.citations.length > 0) {
-                        chatbox.innerHTML += `<div class="citations-section"><strong>📚 Source Citations (${result.citations.length}):</strong>`;
-                        result.citations.forEach(c => {
-                            chatbox.innerHTML += `
-                                <div class="citation-item">
-                                    <span class="citation-id">Chunk #${c.chunkId}</span>: ${escapeHtml(c.excerpt)}...
-                                </div>
-                            `;
+                    if (data.sessionId) {
+                        setCurrentSession(data.sessionId);
+                    }
+                    if (data.text) {
+                        if (!receivedText) {
+                            message.classList.remove('thinking');
+                            receivedText = true;
+                        }
+                        answer.textContent += data.text;
+                        scrollChatToBottom();
+                    }
+                    if (data.done) {
+                        finished = true;
+                        message.classList.remove('thinking');
+                        appendAnswerDetails({
+                            sessionId: currentSessionId,
+                            confidenceScore: data.confidenceScore,
+                            piiRedacted: data.piiRedacted,
+                            warning: data.warning,
+                            citations: data.citations,
                         });
-                        chatbox.innerHTML += `</div>`;
                     }
-                    
-                    loadSessions();
+                });
+
+                if (!finished && !receivedText) {
+                    throw new Error('The server closed the connection without an answer.');
                 }
             } catch (err) {
-                chatbox.innerHTML += `<p style="color:red">Error: Could not reach the server.</p>`;
+                // Remove the empty answer bubble so only the error remains.
+                if (!receivedText) message.remove();
+                appendError(err instanceof TypeError ? 'Could not reach the server. Make sure it is running.' : err.message);
+            } finally {
+                isAsking = false;
+                askButton.disabled = false;
+                questionInput.focus();
+                loadSessions();
             }
-            chatbox.scrollTop = chatbox.scrollHeight;
         }
 
-        window.onload = () => {
+        // ---------- Start ----------
+
+        $('uploadButton').addEventListener('click', uploadFile);
+        $('askForm').addEventListener('submit', askQuestion);
+        $('newChatButton').addEventListener('click', startNewChat);
+
+        window.addEventListener('load', () => {
+            loadDocuments();
             loadSessions();
-        };
+            if (currentSessionId) loadSession(currentSessionId, { quiet: true });
+        });
     </script>
 </body>
 

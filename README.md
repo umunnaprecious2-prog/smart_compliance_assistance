@@ -62,7 +62,7 @@ The terminal will show `Server running at http://localhost:3000`. Interactive AP
 You can test the system using a tool like Postman, or through Swagger at `/api-docs`.
 
 ### Upload a document
-Send a `POST` request to `http://localhost:3000/upload` with form-data, using the field name `pdf` for your PDF file. Chunks are embedded during upload.
+Send a `POST` request to `http://localhost:3000/upload` with form-data, using the field name `pdf` for your PDF file. Only real PDF files are accepted. Chunks are embedded during upload. `GET http://localhost:3000/upload` lists uploaded documents.
 
 ### Re-index missing embeddings
 If some chunks failed to embed (for example the API was unavailable), send a `POST` request to `http://localhost:3000/api/admin/index`. Check progress with `GET http://localhost:3000/api/admin/index/status`.
@@ -75,6 +75,8 @@ Send a `POST` request to `http://localhost:3000/api/chat/ask` with a raw JSON bo
   "question": "What are the main safety rules in this document?"
 }
 ```
+
+Questions search all uploaded documents. Add `"documentId": 3` to limit a question to one document, and `"sessionId"` to continue a conversation.
 
 A streaming version is available at `POST /api/chat/ask-stream`, and past sessions at `GET /api/chat/sessions`.
 
