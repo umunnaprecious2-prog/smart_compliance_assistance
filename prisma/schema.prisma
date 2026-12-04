@@ -42,9 +42,52 @@ model Document {
   isCurrent    Boolean   @default(true)
   supersededAt DateTime?
 
+  alerts RegulationAlert[]
+
   @@unique([source, externalId, version])
   @@index([sourceType, isCurrent])
   @@index([jurisdiction])
+}
+
+// Created automatically when the ingestion pipeline stores a new regulation or a new version.
+model RegulationAlert {
+  id           Int      @id @default(autoincrement())
+  // "new" (first version stored) or "updated" (a new version superseded an older one)
+  changeType   String
+  title        String
+  jurisdiction String?
+  regulator    String?
+  source       String?
+  sourceUrl    String?
+  version      Int
+  createdAt    DateTime @default(now())
+
+  documentId Int
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([jurisdiction])
+}
+
+// One row per pipeline run, so unattended runs never fail silently.
+model IngestionRun {
+  id          Int       @id @default(autoincrement())
+  source      String
+  since       DateTime?
+  startedAt   DateTime
+  finishedAt  DateTime
+  found       Int
+  new         Int
+  updated     Int
+  unchanged   Int
+  alreadyDone Int
+  skipped     Int
+  failed      Int
+  errors      Json?
+  skips       Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([source, startedAt])
 }
 
 model DocumentChunk {

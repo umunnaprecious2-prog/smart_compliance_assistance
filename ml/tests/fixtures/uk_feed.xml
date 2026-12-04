@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:ukm="http://www.legislation.gov.uk/namespaces/metadata" xmlns:dct="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+  <id>http://www.legislation.gov.uk/ukpga/2018/12//data.feed</id>
+  <updated>2026-12-04T15:49:30Z</updated>
+  <title>Available Legislation Feed</title>
+  <entry>
+    <id>http://www.legislation.gov.uk/ukpga/2018/12/ukpga_2018_12_kqpap_enacted.xml</id>
+    <title>XML (status: final, format: XML)</title>
+    <updated>2026-09-30T00:00:00</updated>
+    <dct:format><dct:IMT><rdf:value>application/xml</rdf:value><rdfs:label>XML</rdfs:label></dct:IMT></dct:format>
+  </entry>
+  <entry>
+    <id>http://www.legislation.gov.uk/ukpga/2018/12/pdfs/ukpgaen_20180012_en.pdf</id>
+    <title>English Explanatory Note (format: PDF)</title>
+    <updated>2027-01-13T00:00:00</updated>
+    <dct:format><dct:IMT><rdf:value>application/pdf</rdf:value><rdfs:label>PDF</rdfs:label></dct:IMT></dct:format>
+  </entry>
+</feed>

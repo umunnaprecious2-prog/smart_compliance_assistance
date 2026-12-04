@@ -1,5 +1,5 @@
-"""A polite HTTP client: honest User-Agent, a pause between requests, retries with backoff,
-and a robots.txt check for every host it visits."""
+"""A polite HTTP client: honest User-Agent, a pause between requests to the same site (at least
+the site's robots.txt Crawl-delay), retries with backoff, and a robots.txt check for every URL."""
 from __future__ import annotations
 
 import logging
@@ -26,6 +26,11 @@ def _is_retryable(error: BaseException) -> bool:
     return isinstance(error, httpx.HTTPStatusError) and error.response.status_code in RETRY_STATUSES
 
 
+def _origin(url: str) -> str:
+    parts = urlparse(url)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 class PoliteClient:
     def __init__(
         self,
@@ -36,7 +41,8 @@ class PoliteClient:
     ) -> None:
         self.min_interval = min_interval
         self.respect_robots = respect_robots
-        self._last_request = 0.0
+        self._last_request: dict[str, float] = {}
+        self._interval: dict[str, float] = {}
         self._robots: dict[str, RobotFileParser | None] = {}
         self._client = httpx.Client(
             headers={"User-Agent": USER_AGENT},
@@ -54,26 +60,25 @@ class PoliteClient:
     def __exit__(self, *exc) -> None:
         self.close()
 
-    def _wait_turn(self) -> None:
-        elapsed = time.monotonic() - self._last_request
-        if elapsed < self.min_interval:
-            time.sleep(self.min_interval - elapsed)
-        self._last_request = time.monotonic()
+    def _wait_turn(self, origin: str) -> None:
+        interval = self._interval.get(origin, self.min_interval)
+        elapsed = time.monotonic() - self._last_request.get(origin, 0.0)
+        if elapsed < interval:
+            time.sleep(interval - elapsed)
+        self._last_request[origin] = time.monotonic()
 
-    def _robots_for(self, url: str) -> RobotFileParser | None:
-        parts = urlparse(url)
-        origin = f"{parts.scheme}://{parts.netloc}"
+    def _robots_for(self, origin: str) -> RobotFileParser | None:
         if origin not in self._robots:
-            parser = RobotFileParser()
+            parser: RobotFileParser | None = RobotFileParser()
             try:
-                self._wait_turn()
+                self._wait_turn(origin)
                 response = self._client.get(f"{origin}/robots.txt")
-                # No robots.txt (404) means no restrictions; other errors are treated the same way
-                # by most crawlers, but we log them.
-                if response.status_code == 200:
-                    parser.parse(response.text.splitlines())
-                else:
-                    parser.parse([])
+                # No robots.txt (404) means no restrictions.
+                parser.parse(response.text.splitlines() if response.status_code == 200 else [])
+                delay = parser.crawl_delay(USER_AGENT)
+                if delay:
+                    self._interval[origin] = max(self.min_interval, float(delay))
+                    log.info("%s asks for %ss between requests (robots.txt Crawl-delay)", origin, delay)
             except httpx.HTTPError as error:
                 log.warning("Could not read robots.txt for %s: %s", origin, error)
                 parser = None
@@ -83,7 +88,7 @@ class PoliteClient:
     def _check_robots(self, url: str) -> None:
         if not self.respect_robots:
             return
-        parser = self._robots_for(url)
+        parser = self._robots_for(_origin(url))
         if parser is not None and not parser.can_fetch(USER_AGENT, url):
             raise RobotsDisallowed(f"robots.txt disallows {url}")
 
@@ -93,9 +98,18 @@ class PoliteClient:
         stop=stop_after_attempt(4),
         reraise=True,
     )
-    def get(self, url: str, params: dict | list | None = None) -> httpx.Response:
+    def get(
+        self,
+        url: str,
+        params: dict | list | None = None,
+        headers: dict[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> httpx.Response:
         self._check_robots(url)
-        self._wait_turn()
-        response = self._client.get(url, params=params)
+        self._wait_turn(_origin(url))
+        kwargs = {"params": params, "headers": headers}
+        if timeout is not None:
+            kwargs["timeout"] = timeout
+        response = self._client.get(url, **kwargs)
         response.raise_for_status()
         return response

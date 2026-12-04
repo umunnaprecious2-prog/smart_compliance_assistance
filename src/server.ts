@@ -10,6 +10,7 @@ import chatRouter from './routes/chat.route.ts';
 import indexRouter from './routes/indexing.route.ts';
 import { regulationAdminRouter, regulationRouter } from './routes/regulation.route.ts';
 import { requireAdminKey } from './middleware/adminAuth.ts';
+import { alertRouter, ingestionRunRouter } from './routes/monitoring.route.ts';
 
 
 const app = express();
@@ -144,6 +145,7 @@ const swaggerOptions = {
     './src/routes/chat.route.ts',
     './src/routes/indexing.route.ts',
     './src/routes/regulation.route.ts',
+    './src/routes/monitoring.route.ts',
   ],
 };
 
@@ -157,6 +159,8 @@ app.use('/api', searchRoute);
 app.use('/api/chat', chatRouter);
 app.use('/api/admin/index', requireAdminKey, indexRouter);
 app.use('/api/regulations', regulationRouter);
+app.use('/api/alerts', alertRouter);
+app.use('/api/admin/ingestion-runs', requireAdminKey, ingestionRunRouter);
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(process.cwd(), 'index.html'));

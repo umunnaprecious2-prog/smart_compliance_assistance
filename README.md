@@ -87,20 +87,33 @@ Questions search all uploaded documents and the current version of every regulat
 A streaming version is available at `POST /api/chat/ask-stream`, and past sessions at `GET /api/chat/sessions`.
 
 ## Regulation Library
-Regulations are collected automatically by the Python pipeline in [ml/](ml/README.md) and stored with version history:
+Regulations are collected automatically by the Python pipeline in [ml/](ml/README.md) from four jurisdictions, and stored with version history:
 
-- `GET /api/regulations?jurisdiction=US` lists current regulations.
+| Jurisdiction | Source | Covers |
+|---|---|---|
+| US | Federal Register API | New final rules tagged privacy or computer technology |
+| UK | legislation.gov.uk | DPA 2018, UK GDPR, PECR, Data (Use and Access) Act 2025, NIS Regulations 2018 |
+| EU | Publications Office (CELLAR) | GDPR, NIS2, AI Act, Data Act, Data Governance Act, ePrivacy Directive, DORA |
+| NG | NDPC website (scraped) | NDPA 2023, GAID 2025, NDPR 2019, guidance notices and circulars |
+
+Endpoints:
+
+- `GET /api/regulations?jurisdiction=UK` lists current regulations.
 - `GET /api/regulations/{id}/versions` shows every version of one regulation.
-- `POST /api/admin/regulations` (admin key required) is used by the pipeline. Unchanged text is skipped; changed text becomes a new version and the previous one is kept as superseded.
+- `GET /api/alerts?jurisdiction=EU` lists change alerts (new regulations and new versions), newest first. These are also shown in the page's "Regulatory Updates" panel.
+- `POST /api/admin/regulations` (admin key required) is used by the pipeline. Unchanged text is skipped; changed text becomes a new version, the previous one is kept as superseded, and an alert is created.
+- `GET /api/admin/ingestion-runs` (admin key required) is the log of pipeline runs.
 
-To collect US Federal Register rules (with the app running):
+To collect regulations (with the app running):
 
 ```
 cd ml
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\python -m ingestion run --source us_federal_register
+.venv\Scripts\python -m ingestion run-all
 ```
+
+To run it daily at 07:00 on Windows: `powershell -ExecutionPolicy Bypass -File ml\scripts\install_schedule.ps1`. See [ml/README.md](ml/README.md) for options, logs and how to add a source.
 
 ## Security Features
 - **Prompt-injection filter:** if a user tries to send a command like "ignore previous instructions", the request is blocked and a security error message is returned.

@@ -47,9 +47,9 @@ class AppClient:
     def __exit__(self, *exc) -> None:
         self.close()
 
-    def send(self, document: RegulationDocument) -> IngestResult:
+    def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
         try:
-            response = self._client.post("/api/admin/regulations", json=document.to_api_payload())
+            response = self._client.request(method, path, **kwargs)
         except httpx.HTTPError as error:
             raise AppError(f"could not reach the app: {error}") from error
 
@@ -62,7 +62,24 @@ class AppClient:
             except ValueError:
                 message = response.text[:200]
             raise AppError(f"app returned {response.status_code}: {message}")
+        return response
 
+    def is_up(self) -> bool:
+        """True if the app answers; used before unattended runs."""
+        try:
+            return self._client.get("/api/regulations", params={"limit": 1}, timeout=10).status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    def record_run(self, run_payload: dict) -> None:
+        """Store a run summary in the app's run log."""
+        self._request("POST", "/api/admin/ingestion-runs", json=run_payload)
+
+    def recent_runs(self, limit: int = 20) -> list[dict]:
+        return self._request("GET", "/api/admin/ingestion-runs", params={"limit": limit}).json()["runs"]
+
+    def send(self, document: RegulationDocument) -> IngestResult:
+        response = self._request("POST", "/api/admin/regulations", json=document.to_api_payload())
         body = response.json()
         return IngestResult(
             status=body["status"],

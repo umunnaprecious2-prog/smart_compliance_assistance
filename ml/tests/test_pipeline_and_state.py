@@ -125,14 +125,98 @@ def test_requires_app_unless_dry_run(tmp_path):
         run_source(FakeAdapter(ITEMS), None, StateStore(tmp_path), date(2026, 11, 1))
 
 
+class FakeCatalogAdapter(FakeAdapter):
+    name = "fake_catalog"
+    tracking = "catalog"
+
+    def __init__(self, marks, **kwargs):
+        items = [UpdateItem(external_id=i, title=f"Law {i}", mark=m) for i, m in marks.items()]
+        super().__init__(items, **kwargs)
+
+    def list_updates(self, since):
+        return iter(self.items)  # catalogs list every watched document
+
+    def normalize(self, item, raw):
+        if item.external_id in self.skip_ids:
+            raise SkipItem("too large")
+        return RegulationDocument(
+            source=self.name, external_id=item.external_id, title=item.title, text=raw,
+            jurisdiction="UK", source_url=f"https://example.gov/{item.external_id}",
+        )
+
+
+def test_catalog_only_refetches_documents_whose_mark_changed(tmp_path):
+    store = StateStore(tmp_path)
+    run_source(FakeCatalogAdapter({"A": "2026-09-30", "B": "2026-10-01"}), FakeApp(), store, date(2026, 1, 1))
+
+    adapter = FakeCatalogAdapter({"A": "2026-09-30", "B": "2026-11-24"})
+    report = run_source(adapter, FakeApp(), store, date(2026, 1, 1))
+
+    assert adapter.fetched == ["B"]
+    assert report.already_done == 1 and report.new == 1
+    assert store.load("fake_catalog").marks == {"A": "2026-09-30", "B": "2026-11-24"}
+
+
+def test_catalog_failure_does_not_save_mark_and_does_not_block_others(tmp_path):
+    store = StateStore(tmp_path)
+    app = FakeApp(failing_ids={"A"})
+
+    report = run_source(FakeCatalogAdapter({"A": "m1", "B": "m1"}), app, store, date(2026, 1, 1))
+
+    assert report.failed == 1 and report.new == 1
+    assert store.load("fake_catalog").marks == {"B": "m1"}
+
+
+def test_catalog_skips_are_remembered(tmp_path):
+    store = StateStore(tmp_path)
+    run_source(FakeCatalogAdapter({"A": "m1"}, skip_ids={"A"}), FakeApp(), store, date(2026, 1, 1))
+
+    adapter = FakeCatalogAdapter({"A": "m1"}, skip_ids={"A"})
+    report = run_source(adapter, FakeApp(), store, date(2026, 1, 1))
+
+    assert report.already_done == 1 and adapter.fetched == []
+
+
+def test_catalog_without_mark_is_always_checked(tmp_path):
+    store = StateStore(tmp_path)
+    run_source(FakeCatalogAdapter({"A": None}), FakeApp(), store, date(2026, 1, 1))
+
+    adapter = FakeCatalogAdapter({"A": None})
+    run_source(adapter, FakeApp(), store, date(2026, 1, 1))
+
+    assert adapter.fetched == ["A"]
+
+
+def test_force_rechecks_everything(tmp_path):
+    store = StateStore(tmp_path)
+    run_source(FakeCatalogAdapter({"A": "m1"}), FakeApp(), store, date(2026, 1, 1))
+
+    adapter = FakeCatalogAdapter({"A": "m1"})
+    run_source(adapter, FakeApp(statuses={"A": "unchanged"}), store, date(2026, 1, 1), force=True)
+
+    assert adapter.fetched == ["A"]
+
+
+def test_run_report_payload_matches_the_app_api(tmp_path):
+    report = run_source(FakeAdapter(ITEMS), FakeApp(), StateStore(tmp_path), date(2026, 11, 1))
+    payload = report.to_api_payload()
+
+    assert set(payload) == {"source", "since", "startedAt", "finishedAt", "found", "new", "updated",
+                            "unchanged", "skipped", "failed", "alreadyDone", "errors", "skips"}
+    assert payload["found"] == 4 and payload["since"] == "2026-11-01"
+
+
 def test_state_round_trip(tmp_path):
     store = StateStore(tmp_path)
     state = SourceState()
     state.advance(date(2026, 11, 2), "B")
     state.advance(date(2026, 11, 2), "C")
+    state.set_mark("law-1", "2026-09-30")
     store.save("x", state)
 
     loaded = store.load("x")
+    assert loaded.marks == {"law-1": "2026-09-30"}
+    assert loaded.mark_matches("law-1", "2026-09-30") and not loaded.mark_matches("law-1", None)
     assert loaded.last_published == date(2026, 11, 2)
     assert loaded.seen_on_last_date == {"B", "C"}
     assert loaded.already_done(date(2026, 11, 2), "B")

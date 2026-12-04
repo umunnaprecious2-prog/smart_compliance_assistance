@@ -195,6 +195,20 @@ export const ingestRegulation = async (input: RegulationInput): Promise<IngestRe
       `;
     }
 
+    // Same transaction: an alert exists exactly when its version was stored.
+    await tx.regulationAlert.create({
+      data: {
+        changeType: current ? 'updated' : 'new',
+        title: input.title,
+        jurisdiction: input.jurisdiction,
+        regulator: input.regulator,
+        source: input.source,
+        sourceUrl: input.sourceUrl,
+        version,
+        documentId: document.id,
+      },
+    });
+
     return document;
   }, { timeout: 300_000, maxWait: 10_000 });
 

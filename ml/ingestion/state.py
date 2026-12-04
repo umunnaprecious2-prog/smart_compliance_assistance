@@ -1,9 +1,14 @@
-"""Remembers how far each source has been processed, so the next run only asks for newer items.
+"""Remembers how far each source has been processed, so the next run only handles what changed.
 
-The watermark is the publication date of the last item processed without error, plus the ids
-already handled on that date (several documents share a publication date). The app also skips
-unchanged text by itself, so re-sending an item is harmless; the watermark just avoids
-re-downloading it.
+Two kinds of progress, matching SourceAdapter.tracking:
+
+- stream:  the publication date of the last item processed without error, plus the ids already
+           handled on that date (several documents share a publication date).
+- catalog: a mark per document (a modification date or version id). A document is processed
+           again only when its mark changes.
+
+The app also skips unchanged text by itself, so re-sending an item is harmless; progress just
+avoids re-downloading it.
 """
 from __future__ import annotations
 
@@ -17,6 +22,9 @@ from pathlib import Path
 class SourceState:
     last_published: date | None = None
     seen_on_last_date: set[str] = field(default_factory=set)
+    marks: dict[str, str] = field(default_factory=dict)
+
+    # ---- stream sources ----
 
     def already_done(self, published: date, external_id: str) -> bool:
         if self.last_published is None:
@@ -31,6 +39,15 @@ class SourceState:
             self.seen_on_last_date = {external_id}
         elif published == self.last_published:
             self.seen_on_last_date.add(external_id)
+
+    # ---- catalog sources ----
+
+    def mark_matches(self, external_id: str, mark: str | None) -> bool:
+        return mark is not None and self.marks.get(external_id) == mark
+
+    def set_mark(self, external_id: str, mark: str | None) -> None:
+        if mark is not None:
+            self.marks[external_id] = mark
 
 
 class StateStore:
@@ -49,6 +66,7 @@ class StateStore:
         return SourceState(
             last_published=date.fromisoformat(last) if last else None,
             seen_on_last_date=set(data.get("seen_on_last_date", [])),
+            marks=dict(data.get("marks", {})),
         )
 
     def save(self, source: str, state: SourceState) -> None:
@@ -56,6 +74,7 @@ class StateStore:
         data = {
             "last_published": state.last_published.isoformat() if state.last_published else None,
             "seen_on_last_date": sorted(state.seen_on_last_date),
+            "marks": dict(sorted(state.marks.items())),
         }
         # Write to a temporary file first so a crash never leaves a half-written state file.
         tmp = self._path(source).with_suffix(".tmp")

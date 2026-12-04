@@ -151,6 +151,13 @@ _Teaches: XML and Atom feeds, tracking amendments._
 
 **Done when:** an amended UK law appears as a new version, with the earlier version kept.
 
+**As built:**
+- Watches DPA 2018, UK GDPR, PECR 2003, the Data (Use and Access) Act 2025 and the NIS Regulations 2018.
+- Introduced **catalog tracking**: a per-document *mark* instead of one date for the whole source, because a watched list of amended laws is not a date-ordered stream.
+- Change check: each law's 4 KB Atom feed gives the date of its latest revised XML. The full XML (up to 6 MB) is downloaded only when that date changes.
+- Respects the site's `robots.txt` Crawl-delay of 5 seconds. XML is parsed with `defusedxml`.
+- First run: all 5 laws stored. UK GDPR was last amended 2026-11-24 and DUAA 2025 on 2026-11-09.
+
 ### Phase 4: European Union (EUR-Lex)
 
 _Teaches: RSS feeds, official document identifiers, multilingual content._
@@ -160,6 +167,12 @@ _Teaches: RSS feeds, official document identifiers, multilingual content._
 - Covers GDPR, NIS2, the AI Act and the Data Act.
 
 **Done when:** EU acts are searchable and English questions find the right EU text.
+
+**As built:**
+- EUR-Lex's website answers automated requests with a JavaScript bot challenge (HTTP 202, empty body). Getting past it would mean evading the site's protection, so the adapter uses **CELLAR**, the Publications Office's official machine-access service, instead.
+- Change check: a SPARQL query finds each act's latest consolidated version (for example, the AI Act's 2026-07-27 consolidation).
+- Some acts are listed with a consolidated version that has no English text; the original act is used, which is the same text when the act has not been amended.
+- Watches GDPR, NIS2, the AI Act, the Data Act, the Data Governance Act, the ePrivacy Directive and DORA. All 7 were stored on the first run.
 
 ### Phase 5: Nigeria (NDPC)
 
@@ -171,6 +184,12 @@ _Teaches: web scraping without an API — HTML parsing, link crawling, PDF extra
 
 **Done when:** new NDPC publications are detected and stored without duplicates.
 
+**As built:**
+- The Resources page shows publications in a flipbook viewer; each PDF address is in a `window.option_df_N` script block next to the viewer element.
+- 25 publications found and 8 stored: NDPA 2023, GAID 2025, NDPR 2019, the public-institutions guidelines, a circular and three guidance notices.
+- 17 skipped with a reason, before downloading: reports, journals, a bulletin, a white paper, the 2022 bill, a strategy document, a national policy and three translations. One scanned PDF (the Code of Conduct) has no text layer and needs OCR.
+- The skip reasons are labeled examples for the Phase 8 relevance classifier.
+
 ### Phase 6: Scheduling and change alerts
 
 _Teaches: running pipelines unattended, logging and monitoring._
@@ -180,6 +199,14 @@ _Teaches: running pipelines unattended, logging and monitoring._
 - Alerts listing what changed and which jurisdiction is affected; shown in the app first, email later.
 
 **Done when:** the system updates itself daily and every change is visible with its date.
+
+**As built:**
+- `RegulationAlert` rows are created in the same transaction that stores a new or updated version. They are served at `GET /api/alerts` and shown in the page's "Regulatory Updates" panel.
+- `IngestionRun` rows record every run: counts, errors and skip reasons. They are served at `GET /api/admin/ingestion-runs` and by `python -m ingestion status`.
+- `python -m ingestion run-all` runs every source, checks the app is up first (exit code 2 if not), and records each run.
+- Windows scheduled task `\SmartCompliance\RegulationIngestion` runs daily at 07:00, starts later if the computer was off, and runs on battery (Windows would otherwise hold it). Logs go to `ml/logs/`, kept for 30 days.
+- First full run: 20 regulations stored across UK, EU and NG in about 5.5 minutes. A second run downloaded nothing (all documents already done).
+- Verified answers: the 72-hour breach notice under NDPA 2023 and under GDPR Article 33, the AI Act's prohibited practices, and PECR's consent rule for marketing emails. Each answer cited only its jurisdiction's documents.
 
 ### Phase 7: Frontend rebuild (React + Vite)
 
@@ -249,9 +276,9 @@ Details should be confirmed on each source's developer page before building its 
 - [x] Phase 0: Frontend fixes (2026-12-04)
 - [x] Phase 1: Foundations in the Node app (2026-12-04)
 - [x] Phase 2: Python pipeline and the US Federal Register (2026-12-04)
-- [ ] Phase 3: United Kingdom
-- [ ] Phase 4: European Union
-- [ ] Phase 5: Nigeria
-- [ ] Phase 6: Scheduling and change alerts
+- [x] Phase 3: United Kingdom (2026-12-04)
+- [x] Phase 4: European Union (2026-12-04)
+- [x] Phase 5: Nigeria (2026-12-04)
+- [x] Phase 6: Scheduling and change alerts (2026-12-04)
 - [ ] Phase 7: Frontend rebuild
 - [ ] Phase 8: First trained model and evaluation

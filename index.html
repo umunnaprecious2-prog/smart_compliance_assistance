@@ -289,6 +289,26 @@
             color: #999;
         }
 
+        .change-badge {
+            display: inline-block;
+            font-size: 0.75em;
+            font-weight: bold;
+            padding: 1px 6px;
+            border-radius: 3px;
+            margin-right: 4px;
+            color: white;
+            background: #27ae60;
+        }
+
+        .change-badge.updated {
+            background: #e67e22;
+        }
+
+        .alert-item a {
+            color: #2980b9;
+            font-size: 0.9em;
+        }
+
         .new-chat {
             margin-top: 10px;
             width: 100%;
@@ -331,6 +351,10 @@
         </div>
 
         <div class="sidebar">
+            <div class="card">
+                <h3>Regulatory Updates</h3>
+                <div id="alertsList" class="list"></div>
+            </div>
             <div class="card">
                 <h3>Documents</h3>
                 <div id="documentsList" class="list"></div>
@@ -388,6 +412,46 @@
         function clearEmptyHint() {
             const hint = $('chatbox').querySelector('.empty-hint');
             if (hint) hint.remove();
+        }
+
+        // ---------- Regulatory updates ----------
+
+        async function loadAlerts() {
+            const list = $('alertsList');
+            try {
+                const response = await fetch(`${API_BASE}/alerts?limit=15`);
+                const result = await readJson(response);
+                if (!response.ok) throw new Error(result.error || 'Failed to load updates');
+
+                list.replaceChildren();
+                if (!result.items || result.items.length === 0) {
+                    list.append(el('p', 'empty-hint', 'No regulatory updates yet'));
+                    return;
+                }
+
+                result.items.forEach(alert => {
+                    const item = el('div', 'list-item alert-item');
+                    const badge = el('span', `change-badge ${alert.changeType}`,
+                        alert.changeType === 'updated' ? `Updated v${alert.version}` : 'New');
+                    const heading = el('div');
+                    heading.append(badge, el('strong', null, alert.title));
+                    item.append(heading);
+
+                    const details = [alert.jurisdiction, alert.regulator, formatDate(alert.createdAt)].filter(Boolean).join(' · ');
+                    item.append(el('small', null, details));
+
+                    if (alert.sourceUrl && /^https?:\/\//i.test(alert.sourceUrl)) {
+                        const link = el('a', null, 'Official source');
+                        link.href = alert.sourceUrl;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        item.append(link);
+                    }
+                    list.append(item);
+                });
+            } catch (err) {
+                list.replaceChildren(el('p', 'error-message', err.message));
+            }
         }
 
         // ---------- Documents ----------
@@ -774,6 +838,7 @@
         $('newChatButton').addEventListener('click', startNewChat);
 
         window.addEventListener('load', () => {
+            loadAlerts();
             loadDocuments();
             loadSessions();
             if (currentSessionId) loadSession(currentSessionId, { quiet: true });
