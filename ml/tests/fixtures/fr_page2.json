@@ -1,0 +1,20 @@
+{
+  "count": 3,
+  "description": "Documents of type Rule and with topics Privacy or Computer technology",
+  "total_pages": 2,
+  "results": [
+    {
+      "document_number": "2026-23429",
+      "title": "HIPAA Privacy Rule: Changes To Support Coordinated Care and Individual Engagement",
+      "type": "Rule",
+      "publication_date": "2026-11-19",
+      "effective_on": "2027-01-20",
+      "html_url": "https://www.federalregister.gov/documents/2026/11/19/2026-23429/hipaa-privacy-rule",
+      "raw_text_url": "https://www.federalregister.gov/documents/full_text/text/2026/11/19/2026-23429.txt",
+      "agencies": [
+        {"raw_name": "DEPARTMENT OF HEALTH AND HUMAN SERVICES", "name": "Health and Human Services Department", "id": 221, "slug": "health-and-human-services-department"},
+        {"raw_name": "Office of the Secretary", "name": "Office of the Secretary", "id": 9, "slug": "office-of-the-secretary"}
+      ]
+    }
+  ]
+}

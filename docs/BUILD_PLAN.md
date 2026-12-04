@@ -103,6 +103,13 @@ _Teaches: database design for versioned data, API design, securing endpoints._
 
 **Done when:** sending the same regulation twice stores it once; sending changed text creates version 2; chat answers from version 2 only.
 
+**As built:**
+- Embeddings are generated in batches of 100 before anything is written; the version switch happens in one transaction, so a failure never leaves a half-stored regulation.
+- Citations now include the document title, jurisdiction and source link.
+- Superseded versions can still be queried by passing their `documentId` explicitly.
+- `/api/query` search results are now PII-redacted, like chat.
+- Null bytes and other control characters are stripped before storage (found in real Federal Register texts).
+
 ### Phase 2: Python pipeline and the US Federal Register
 
 _Teaches: REST APIs, paging, retries, data validation, testing against recorded responses._
@@ -127,6 +134,13 @@ ml/
 - Tests use saved sample responses and never call the live API.
 
 **Done when:** one command imports new US privacy rules; a second run reports 0 new; chat answers questions about them with citations.
+
+**As built:**
+- Filters by the official topic tags `privacy` and `computer-technology`. The free-text term "privacy" matched 7,000+ rules, and the `security-measures` topic mostly covers Coast Guard waterway safety zones.
+- Documents over 1,500,000 characters are skipped and reported (annual Medicare payment rules reach 4.4 million).
+- Progress is saved per source and stops at the first failure, so failed items are retried on the next run.
+- First live run (rules since 2026-11-01): 6 found, 4 stored, 2 skipped as oversized. The results still include payment rules unrelated to privacy, which is training data for the Phase 8 relevance classifier.
+- Usage and design notes: [ml/README.md](../ml/README.md).
 
 ### Phase 3: United Kingdom (legislation.gov.uk)
 
@@ -233,8 +247,8 @@ Details should be confirmed on each source's developer page before building its 
 ## Progress
 
 - [x] Phase 0: Frontend fixes (2026-12-04)
-- [ ] Phase 1: Foundations in the Node app
-- [ ] Phase 2: Python pipeline and the US Federal Register
+- [x] Phase 1: Foundations in the Node app (2026-12-04)
+- [x] Phase 2: Python pipeline and the US Federal Register (2026-12-04)
 - [ ] Phase 3: United Kingdom
 - [ ] Phase 4: European Union
 - [ ] Phase 5: Nigeria

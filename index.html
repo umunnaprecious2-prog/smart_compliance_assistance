@@ -236,6 +236,16 @@
             color: #17a2b8;
         }
 
+        .citation-source {
+            font-size: 0.9em;
+            color: #555;
+            margin-bottom: 4px;
+        }
+
+        .citation-link {
+            color: #2980b9;
+        }
+
         .session-badge {
             display: inline-block;
             background: #3498db;
@@ -542,7 +552,23 @@
                 section.append(el('strong', null, `📚 Sources (${citations.length})`));
                 citations.forEach(c => {
                     const item = el('div', 'citation-item');
-                    item.append(el('span', 'citation-id', `Chunk #${c.chunkId}: `), document.createTextNode(c.excerpt));
+                    const heading = el('div', 'citation-source');
+                    heading.append(el('span', 'citation-id', `Chunk #${c.chunkId}`));
+                    if (c.title) {
+                        heading.append(document.createTextNode(` · ${c.title}`));
+                    }
+                    if (c.jurisdiction) {
+                        heading.append(document.createTextNode(` (${c.jurisdiction})`));
+                    }
+                    // Only link to http(s) addresses, never javascript: or other schemes.
+                    if (c.sourceUrl && /^https?:\/\//i.test(c.sourceUrl)) {
+                        const link = el('a', 'citation-link', 'View source');
+                        link.href = c.sourceUrl;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        heading.append(document.createTextNode(' · '), link);
+                    }
+                    item.append(heading, document.createTextNode(c.excerpt));
                     section.append(item);
                 });
                 chatbox.append(section);

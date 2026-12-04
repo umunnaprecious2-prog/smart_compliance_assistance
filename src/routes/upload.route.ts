@@ -44,6 +44,8 @@ router.get('/', async (req, res) => {
   try {
     // List metadata only: never send every document's full text to the browser.
     const documents = await prisma.document.findMany({
+      // Regulations are listed separately at /api/regulations.
+      where: { sourceType: 'user' },
       select: { id: true, filename: true, createdAt: true, _count: { select: { chunks: true } } },
       orderBy: { createdAt: 'desc' },
     });

@@ -8,11 +8,17 @@ import uploadRouter from './routes/upload.route.ts';
 import searchRoute from './routes/search.route.ts';
 import chatRouter from './routes/chat.route.ts';
 import indexRouter from './routes/indexing.route.ts';
+import { regulationAdminRouter, regulationRouter } from './routes/regulation.route.ts';
+import { requireAdminKey } from './middleware/adminAuth.ts';
 
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 app.use(cors());
+
+// Regulations can be several megabytes of text. This route checks the admin key before
+// reading the body, so only the pipeline can make the server parse a large request.
+app.use('/api/admin/regulations', requireAdminKey, express.json({ limit: '20mb' }), regulationAdminRouter);
 
 app.use(express.json());
 
@@ -137,6 +143,7 @@ const swaggerOptions = {
     './src/routes/search.route.ts',
     './src/routes/chat.route.ts',
     './src/routes/indexing.route.ts',
+    './src/routes/regulation.route.ts',
   ],
 };
 
@@ -148,7 +155,8 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use('/upload', uploadRouter);
 app.use('/api', searchRoute);
 app.use('/api/chat', chatRouter);
-app.use('/api/admin/index', indexRouter);
+app.use('/api/admin/index', requireAdminKey, indexRouter);
+app.use('/api/regulations', regulationRouter);
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(process.cwd(), 'index.html'));

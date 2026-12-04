@@ -1,0 +1,32 @@
+{
+  "count": 3,
+  "description": "Documents of type Rule and with topics Privacy or Computer technology",
+  "total_pages": 2,
+  "next_page_url": "https://www.federalregister.gov/api/v1/documents.json?page=2&per_page=2",
+  "results": [
+    {
+      "document_number": "2026-23286",
+      "title": "Privacy of Consumer Financial Information",
+      "type": "Rule",
+      "publication_date": "2026-11-16",
+      "effective_on": "2027-01-01",
+      "html_url": "https://www.federalregister.gov/documents/2026/11/16/2026-23286/privacy-of-consumer-financial-information",
+      "raw_text_url": "https://www.federalregister.gov/documents/full_text/text/2026/11/16/2026-23286.txt",
+      "agencies": [
+        {"raw_name": "NATIONAL CREDIT UNION ADMINISTRATION", "name": "National Credit Union Administration", "id": 340, "slug": "national-credit-union-administration"}
+      ]
+    },
+    {
+      "document_number": "2026-23400",
+      "title": "Protecting Consumers From SIM-Swap and Port-Out Fraud",
+      "type": "Rule",
+      "publication_date": "2026-11-17",
+      "effective_on": null,
+      "html_url": "https://www.federalregister.gov/documents/2026/11/17/2026-23400/protecting-consumers-from-sim-swap-and-port-out-fraud",
+      "raw_text_url": "https://www.federalregister.gov/documents/full_text/text/2026/11/17/2026-23400.txt",
+      "agencies": [
+        {"raw_name": "FEDERAL COMMUNICATIONS COMMISSION", "name": "Federal Communications Commission", "id": 161, "slug": "federal-communications-commission"}
+      ]
+    }
+  ]
+}

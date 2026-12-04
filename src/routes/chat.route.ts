@@ -13,6 +13,14 @@ const parseDocumentId = (value: unknown): number | undefined | null => {
     return Number.isInteger(id) && id > 0 ? id : null;
 };
 
+// Optional jurisdiction code such as "US" or "US-CA". Returns null when the value is malformed.
+const parseJurisdiction = (value: unknown): string | undefined | null => {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (typeof value !== 'string') return null;
+    const code = value.trim().toUpperCase();
+    return /^[A-Z]{2,3}(-[A-Z0-9]{1,10})?$/.test(code) ? code : null;
+};
+
 const INJECTION_PATTERNS = [
     /ignore (?:previous|all|the)? ?instructions/i,
     /system override/i,
@@ -91,7 +99,7 @@ const INJECTION_PATTERNS = [
  */
 chatRouter.post('/ask', async (req, res) => {
     try {
-        const { question, sessionId, documentId } = req.body;
+        const { question, sessionId, documentId, jurisdiction: jurisdictionParam } = req.body;
 
         if (!question) {
             return res.status(400).json({ error: 'Question is required' });
@@ -100,6 +108,11 @@ chatRouter.post('/ask', async (req, res) => {
         const activeDocId = parseDocumentId(documentId);
         if (activeDocId === null) {
             return res.status(400).json({ error: 'Invalid document ID' });
+        }
+
+        const jurisdiction = parseJurisdiction(jurisdictionParam);
+        if (jurisdiction === null) {
+            return res.status(400).json({ error: 'Invalid jurisdiction code' });
         }
 
         const isInjectionAttempt = INJECTION_PATTERNS.some(pattern => pattern.test(question));
@@ -142,7 +155,7 @@ chatRouter.post('/ask', async (req, res) => {
 
         await saveMessage(currentSessionId, 'user', question);
 
-        const result = await generateAIResponse(question, currentSessionId, activeDocId);
+        const result = await generateAIResponse(question, currentSessionId, { documentId: activeDocId, jurisdiction });
 
         await saveMessage(
             currentSessionId,
@@ -320,7 +333,7 @@ chatRouter.post('/ask-stream', async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
 
     try {
-        const { question, sessionId: sessionIdParam, documentId } = req.body;
+        const { question, sessionId: sessionIdParam, documentId, jurisdiction: jurisdictionParam } = req.body;
 
         if (!question || question.trim().length === 0) {
             res.write(`data: ${JSON.stringify({ error: "Question is required" })}\n\n`);
@@ -331,6 +344,13 @@ chatRouter.post('/ask-stream', async (req, res) => {
         const activeDocId = parseDocumentId(documentId);
         if (activeDocId === null) {
             res.write(`data: ${JSON.stringify({ error: "Invalid document ID" })}\n\n`);
+            res.end();
+            return;
+        }
+
+        const jurisdiction = parseJurisdiction(jurisdictionParam);
+        if (jurisdiction === null) {
+            res.write(`data: ${JSON.stringify({ error: "Invalid jurisdiction code" })}\n\n`);
             res.end();
             return;
         }
@@ -383,7 +403,7 @@ chatRouter.post('/ask-stream', async (req, res) => {
 
         await saveMessage(currentSessionId, 'user', question);
 
-        const relevantChunks: any[] = (await semanticSearch(question, 5, activeDocId)) as any;
+        const relevantChunks: any[] = (await semanticSearch(question, 5, { documentId: activeDocId, jurisdiction })) as any;
         const history = await getSessionMessages(currentSessionId);
 
         const meta: StreamMeta = { piiRedacted: false };

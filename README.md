@@ -17,6 +17,7 @@ Create a file named `.env` in the root folder of the project and fill in your ac
 PORT=3000
 DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres
 OPENAI_API_KEY=your_openai_api_key_here
+ADMIN_API_KEY=a_long_random_secret
 
 # Optional
 OPENAI_MODEL=gpt-4.1-mini
@@ -26,6 +27,7 @@ LOG_PROMPTS=false
 
 - `OPENAI_EMBEDDING_MODEL` must produce 3072-dimension vectors, matching the database column (`text-embedding-3-large` does; `text-embedding-3-small` does not).
 - `OPENAI_MODEL` is used for answers, name detection and OCR of scanned PDFs, so it must accept PDF input.
+- `ADMIN_API_KEY` protects the admin endpoints (`/api/admin/...`), which require it in an `x-admin-key` header. If it is not set, admin endpoints are disabled. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 - `LOG_PROMPTS=true` prints every full prompt (including document text) to the console. Leave it off outside local debugging.
 
 ## Switching from Gemini to OpenAI
@@ -65,7 +67,7 @@ You can test the system using a tool like Postman, or through Swagger at `/api-d
 Send a `POST` request to `http://localhost:3000/upload` with form-data, using the field name `pdf` for your PDF file. Only real PDF files are accepted. Chunks are embedded during upload. `GET http://localhost:3000/upload` lists uploaded documents.
 
 ### Re-index missing embeddings
-If some chunks failed to embed (for example the API was unavailable), send a `POST` request to `http://localhost:3000/api/admin/index`. Check progress with `GET http://localhost:3000/api/admin/index/status`.
+If some chunks failed to embed (for example the API was unavailable), send a `POST` request to `http://localhost:3000/api/admin/index` with the `x-admin-key` header. Check progress with `GET http://localhost:3000/api/admin/index/status`.
 
 ### Ask a question
 Send a `POST` request to `http://localhost:3000/api/chat/ask` with a raw JSON body:
@@ -76,10 +78,31 @@ Send a `POST` request to `http://localhost:3000/api/chat/ask` with a raw JSON bo
 }
 ```
 
-Questions search all uploaded documents. Add `"documentId": 3` to limit a question to one document, and `"sessionId"` to continue a conversation.
+Questions search all uploaded documents and the current version of every regulation. Optional fields:
+
+- `"documentId": 3` limits the question to one document (including an older regulation version).
+- `"jurisdiction": "US"` limits it to one jurisdiction.
+- `"sessionId"` continues a conversation.
 
 A streaming version is available at `POST /api/chat/ask-stream`, and past sessions at `GET /api/chat/sessions`.
 
+## Regulation Library
+Regulations are collected automatically by the Python pipeline in [ml/](ml/README.md) and stored with version history:
+
+- `GET /api/regulations?jurisdiction=US` lists current regulations.
+- `GET /api/regulations/{id}/versions` shows every version of one regulation.
+- `POST /api/admin/regulations` (admin key required) is used by the pipeline. Unchanged text is skipped; changed text becomes a new version and the previous one is kept as superseded.
+
+To collect US Federal Register rules (with the app running):
+
+```
+cd ml
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m ingestion run --source us_federal_register
+```
+
 ## Security Features
 - **Prompt-injection filter:** if a user tries to send a command like "ignore previous instructions", the request is blocked and a security error message is returned.
-- **PII redaction:** email addresses and person names are redacted from questions, document excerpts and citations before they reach the AI model or the response.
+- **PII redaction:** email addresses and person names are redacted from questions, document excerpts, citations and search results before they reach the AI model or the response.
+- **Admin key:** ingestion and re-indexing endpoints require `ADMIN_API_KEY`.

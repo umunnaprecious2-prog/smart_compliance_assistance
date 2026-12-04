@@ -21,6 +21,30 @@ model Document {
   embedding String
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
+
+  // "user" for uploads, "regulation" for documents collected by the ingestion pipeline.
+  sourceType   String    @default("user")
+  // Ingestion adapter that produced the document, e.g. "us_federal_register".
+  source       String?
+  // The source's own identifier, e.g. a Federal Register document number or CELEX number.
+  externalId   String?
+  title        String?
+  jurisdiction String?
+  regulator    String?
+  sourceUrl    String?
+  language     String?
+  publishedAt  DateTime?
+  effectiveAt  DateTime?
+  // SHA-256 of the text; an unchanged hash means nothing new to store.
+  contentHash  String?
+  version      Int       @default(1)
+  // Only the current version of a document is searched. Older versions are kept for history.
+  isCurrent    Boolean   @default(true)
+  supersededAt DateTime?
+
+  @@unique([source, externalId, version])
+  @@index([sourceType, isCurrent])
+  @@index([jurisdiction])
 }
 
 model DocumentChunk {

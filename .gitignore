@@ -4,3 +4,10 @@ node_modules
 
 /generated/prisma
 uploads/
+
+# Python ingestion pipeline
+ml/.venv/
+ml/.state/
+__pycache__/
+.pytest_cache/
+*.egg-info/

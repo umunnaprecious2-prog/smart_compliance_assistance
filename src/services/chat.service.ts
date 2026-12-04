@@ -1,5 +1,5 @@
 import { getOpenAI } from "../lib/openai.ts";
-import { semanticSearch } from "./search.service.ts";
+import { semanticSearch, type SearchFilters } from "./search.service.ts";
 import { redactPII, containsPII } from "../utils/pii-redactor.ts";
 import { getSessionMessages } from "./chat-history.service.ts";
 import { MODELS } from "../config/models.ts";
@@ -83,16 +83,31 @@ const redactInputs = async (question: string, contextText: string) => {
 };
 
 // Short, redacted excerpts of each retrieved chunk, returned to the user as sources.
+// One retrieved chunk as it appears in the prompt, labeled with its document so the model
+// can tell regulations and uploads apart.
+const formatExcerpt = (c: any) => {
+    const source = c.title || c.filename;
+    const label = [source, c.jurisdiction].filter(Boolean).join(' | ');
+    return `ID: ${c.id}${label ? `\nDocument: ${label}` : ''}\nContent: ${c.content}`;
+};
+
 export const buildCitations = async (chunks: any[]) =>
     Promise.all((chunks || []).map(async (c: any) => {
         let excerpt = c.content.substring(0, 100);
         if (await containsPII(excerpt)) {
             excerpt = (await redactPII(excerpt)).redactedText;
         }
-        return { chunkId: c.id, excerpt: excerpt + "..." };
+        return {
+            chunkId: c.id,
+            documentId: c.documentId,
+            title: c.title || c.filename || undefined,
+            sourceUrl: c.sourceUrl || undefined,
+            jurisdiction: c.jurisdiction || undefined,
+            excerpt: excerpt + "...",
+        };
     }));
 
-export const generateAIResponse = async (question: string, sessionId?: number, documentId?: number) => {
+export const generateAIResponse = async (question: string, sessionId?: number, filters: SearchFilters = {}) => {
     try {
         let conversationContext = '';
         if (sessionId) {
@@ -103,10 +118,10 @@ export const generateAIResponse = async (question: string, sessionId?: number, d
                 .join('\n\n');
         }
 
-        const relevantChunks: any = await semanticSearch(question, 5, documentId);
+        const relevantChunks: any = await semanticSearch(question, 5, filters);
 
         let contextText = relevantChunks && relevantChunks.length > 0
-            ? relevantChunks.map((c: any) => `ID: ${c.id}\nContent: ${c.content}`).join("\n\n")
+            ? relevantChunks.map(formatExcerpt).join("\n\n")
             : "No relevant document excerpts found.";
 
         const redaction = await redactInputs(question, contextText);
@@ -196,7 +211,7 @@ export const generateAIResponseStream = async function* (
         }
 
         let contextText = chunks && chunks.length > 0
-            ? chunks.map((c: any) => `ID: ${c.id}\nContent: ${c.content}`).join("\n\n")
+            ? chunks.map(formatExcerpt).join("\n\n")
             : "No relevant document excerpts found.";
 
         const redaction = await redactInputs(question, contextText);

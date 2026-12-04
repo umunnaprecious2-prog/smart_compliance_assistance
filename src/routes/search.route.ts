@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { semanticSearch } from '../services/search.service.ts';
+import { containsPII, redactPII } from '../utils/pii-redactor.ts';
 
 const searchRouter = Router();
 
@@ -55,17 +56,28 @@ const searchRouter = Router();
  */
 searchRouter.post('/query', async (req, res) => {
     try {
-        const { question } = req.body;
+        const { question, jurisdiction } = req.body;
 
         if (!question) {
             return res.status(400).json({ error: 'Question is required' });
         }
+        if (jurisdiction !== undefined && (typeof jurisdiction !== 'string' || !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,10})?$/.test(jurisdiction))) {
+            return res.status(400).json({ error: 'Invalid jurisdiction code' });
+        }
 
-        const matches = await semanticSearch(question);
+        const matches: any[] = await semanticSearch(question, 5, {
+            jurisdiction: jurisdiction ? jurisdiction.toUpperCase() : undefined,
+        });
+
+        // Same privacy rule as chat: names and emails never leave the server unredacted.
+        const results = await Promise.all(matches.map(async (match) => {
+            if (!(await containsPII(match.content))) return match;
+            return { ...match, content: (await redactPII(match.content)).redactedText };
+        }));
 
         res.status(200).json({
             query: question,
-            results: matches
+            results
         });
     } catch (error) {
         console.error('Search Error:', error);
