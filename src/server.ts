@@ -43,6 +43,14 @@ const swaggerOptions = {
       },
     ],
     components: {
+      securitySchemes: {
+        AdminKey: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'x-admin-key',
+          description: 'The ADMIN_API_KEY value from .env. Needed for uploading and listing documents, indexing, ingestion and the run log.',
+        },
+      },
       schemas: {
         Error: {
           type: 'object',
@@ -154,7 +162,9 @@ const swaggerSpec = swaggerJsdoc(swaggerOptions);
 // ============ API ROUTES ============
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
-app.use('/upload', uploadRouter);
+// Admin only (x-admin-key): uploading and listing documents, indexing, ingestion and the run log.
+// Chat, search, the regulation library and alerts stay public.
+app.use('/upload', requireAdminKey, uploadRouter);
 app.use('/api', searchRoute);
 app.use('/api/chat', chatRouter);
 app.use('/api/admin/index', requireAdminKey, indexRouter);

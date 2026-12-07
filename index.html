@@ -37,6 +37,7 @@
 
         input[type="file"],
         input[type="text"],
+        input[type="password"],
         select {
             width: 100%;
             padding: 10px;
@@ -330,6 +331,7 @@
             <div class="card">
                 <h2>1. Upload Document</h2>
                 <input type="file" id="fileInput" accept=".pdf,application/pdf">
+                <input type="password" id="adminKeyInput" placeholder="Admin key (ADMIN_API_KEY), needed to upload and list documents" autocomplete="off">
                 <button id="uploadButton">Upload PDF</button>
                 <p id="uploadStatus" class="status" role="status"></p>
             </div>
@@ -454,21 +456,63 @@
             }
         }
 
+        // ---------- Admin key ----------
+        // Uploading and listing documents are admin-only. The key is kept for this browser tab
+        // only (sessionStorage), and only after the server has accepted it.
+
+        function typedAdminKey() {
+            return $('adminKeyInput').value.trim();
+        }
+
+        function currentAdminKey() {
+            return typedAdminKey() || sessionStorage.getItem('adminKey') || '';
+        }
+
+        function rememberAdminKey(key) {
+            sessionStorage.setItem('adminKey', key);
+            $('adminKeyInput').value = '';
+            $('adminKeyInput').placeholder = 'Admin key saved for this tab';
+        }
+
+        function forgetAdminKey() {
+            sessionStorage.removeItem('adminKey');
+            $('adminKeyInput').placeholder = 'Admin key (ADMIN_API_KEY), needed to upload and list documents';
+        }
+
         // ---------- Documents ----------
+
+        function resetDocumentChoices() {
+            const select = $('documentSelect');
+            select.replaceChildren(el('option', null, 'All documents'));
+            select.firstChild.value = '';
+        }
 
         async function loadDocuments() {
             const list = $('documentsList');
             const select = $('documentSelect');
             const selected = select.value;
+            const adminKey = currentAdminKey();
+
+            if (!adminKey) {
+                resetDocumentChoices();
+                list.replaceChildren(el('p', 'empty-hint', 'Enter the admin key (next to Upload PDF) to see and choose documents. Questions still search everything.'));
+                return;
+            }
 
             try {
-                const response = await fetch(UPLOAD_URL);
+                const response = await fetch(UPLOAD_URL, { headers: { 'x-admin-key': adminKey } });
                 const documents = await readJson(response);
+                if (response.status === 401) {
+                    forgetAdminKey();
+                    resetDocumentChoices();
+                    list.replaceChildren(el('p', 'error-message', 'The admin key was not accepted.'));
+                    return;
+                }
                 if (!response.ok) throw new Error(documents.error || 'Failed to load documents');
+                if (typedAdminKey()) rememberAdminKey(adminKey);
 
                 list.replaceChildren();
-                select.replaceChildren(el('option', null, 'All documents'));
-                select.firstChild.value = '';
+                resetDocumentChoices();
 
                 if (documents.length === 0) {
                     list.append(el('p', 'empty-hint', 'No documents yet'));
@@ -505,6 +549,12 @@
                 return;
             }
 
+            const adminKey = currentAdminKey();
+            if (!adminKey) {
+                setStatus(status, 'Enter the admin key first.', 'error');
+                return;
+            }
+
             const formData = new FormData();
             formData.append('pdf', file);
 
@@ -512,9 +562,14 @@
             setStatus(status, `Uploading and indexing "${file.name}"... this can take a minute for large files.`, 'info');
 
             try {
-                const response = await fetch(UPLOAD_URL, { method: 'POST', body: formData });
+                const response = await fetch(UPLOAD_URL, {
+                    method: 'POST',
+                    headers: { 'x-admin-key': adminKey },
+                    body: formData,
+                });
                 const result = await readJson(response);
 
+                if (response.status === 401) forgetAdminKey();
                 if (!response.ok) {
                     const detail = result.detail ? ` (${result.detail})` : '';
                     setStatus(status, `Upload failed: ${result.error || 'Unknown error'}${detail}`, 'error');
@@ -522,6 +577,7 @@
                 }
 
                 setStatus(status, `Uploaded "${file.name}": ${result.chunksCount} chunks indexed.`, 'success');
+                if (typedAdminKey()) rememberAdminKey(adminKey);
                 fileInput.value = '';
                 await loadDocuments();
                 $('documentSelect').value = String(result.documentId);
@@ -834,6 +890,7 @@
         // ---------- Start ----------
 
         $('uploadButton').addEventListener('click', uploadFile);
+        $('adminKeyInput').addEventListener('change', () => { if (typedAdminKey()) loadDocuments(); });
         $('askForm').addEventListener('submit', askQuestion);
         $('newChatButton').addEventListener('click', startNewChat);
 

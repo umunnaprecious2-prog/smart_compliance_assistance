@@ -17,7 +17,7 @@ Create a file named `.env` in the root folder of the project and fill in your ac
 PORT=3000
 DATABASE_URL=postgresql://postgres:postgres@localhost:5433/postgres
 OPENAI_API_KEY=your_openai_api_key_here
-ADMIN_API_KEY=a_long_random_secret
+ADMIN_API_KEY=a_long_random_secret_at_least_16_characters
 
 # Optional
 OPENAI_MODEL=gpt-4.1-mini
@@ -27,7 +27,7 @@ LOG_PROMPTS=false
 
 - `OPENAI_EMBEDDING_MODEL` must produce 3072-dimension vectors, matching the database column (`text-embedding-3-large` does; `text-embedding-3-small` does not).
 - `OPENAI_MODEL` is used for answers, name detection and OCR of scanned PDFs, so it must accept PDF input.
-- `ADMIN_API_KEY` protects the admin endpoints (`/api/admin/...`), which require it in an `x-admin-key` header. If it is not set, admin endpoints are disabled. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+- `ADMIN_API_KEY` protects uploading and listing documents (`/upload`) and the admin endpoints (`/api/admin/...`), which require it in an `x-admin-key` header. In the web page, type it in the box next to **Upload PDF**; it is kept for that browser tab only. Chat, search, the regulation library and alerts stay public. If the key is missing or shorter than 16 characters, the protected routes are switched off (HTTP 503). Generate one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 - `LOG_PROMPTS=true` prints every full prompt (including document text) to the console. Leave it off outside local debugging.
 
 ## Switching from Gemini to OpenAI
@@ -64,7 +64,7 @@ The terminal will show `Server running at http://localhost:3000`. Interactive AP
 You can test the system using a tool like Postman, or through Swagger at `/api-docs`.
 
 ### Upload a document
-Send a `POST` request to `http://localhost:3000/upload` with form-data, using the field name `pdf` for your PDF file. Only real PDF files are accepted. Chunks are embedded during upload. `GET http://localhost:3000/upload` lists uploaded documents.
+Send a `POST` request to `http://localhost:3000/upload` with the header `x-admin-key` set to your `ADMIN_API_KEY`, and form-data using the field name `pdf` for your PDF file. Only real PDF files are accepted. Chunks are embedded during upload. `GET http://localhost:3000/upload` (same header) lists uploaded documents.
 
 ### Re-index missing embeddings
 If some chunks failed to embed (for example the API was unavailable), send a `POST` request to `http://localhost:3000/api/admin/index` with the `x-admin-key` header. Check progress with `GET http://localhost:3000/api/admin/index/status`.
@@ -118,4 +118,4 @@ To run it daily at 07:00 on Windows: `powershell -ExecutionPolicy Bypass -File m
 ## Security Features
 - **Prompt-injection filter:** if a user tries to send a command like "ignore previous instructions", the request is blocked and a security error message is returned.
 - **PII redaction:** email addresses and person names are redacted from questions, document excerpts, citations and search results before they reach the AI model or the response.
-- **Admin key:** ingestion and re-indexing endpoints require `ADMIN_API_KEY`.
+- **Admin key:** uploading and listing documents, re-indexing, ingestion and the run log require `ADMIN_API_KEY` (at least 16 characters; compared in constant time). Without a valid key configured, these routes are switched off rather than left open.

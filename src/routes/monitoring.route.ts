@@ -53,25 +53,24 @@ export const ingestionRunRouter = Router();
  *     summary: Record the result of one pipeline run (used by the pipeline)
  *     tags:
  *       - Monitoring
- *     parameters:
- *       - in: header
- *         name: x-admin-key
- *         required: true
- *         schema: { type: string }
+ *     security:
+ *       - AdminKey: []
  *     responses:
  *       201:
  *         description: Recorded
  *       400:
  *         description: Invalid input
+ *       401:
+ *         description: Missing or invalid admin key (x-admin-key header)
+ *       503:
+ *         description: Admin routes are switched off (ADMIN_API_KEY not set)
  *   get:
  *     summary: Recent pipeline runs
  *     tags:
  *       - Monitoring
+ *     security:
+ *       - AdminKey: []
  *     parameters:
- *       - in: header
- *         name: x-admin-key
- *         required: true
- *         schema: { type: string }
  *       - in: query
  *         name: source
  *         schema: { type: string }
@@ -81,6 +80,10 @@ export const ingestionRunRouter = Router();
  *     responses:
  *       200:
  *         description: Runs, newest first
+ *       401:
+ *         description: Missing or invalid admin key (x-admin-key header)
+ *       503:
+ *         description: Admin routes are switched off (ADMIN_API_KEY not set)
  */
 ingestionRunRouter.post('/', async (req, res) => {
   const { value, errors } = validateIngestionRun(req.body);

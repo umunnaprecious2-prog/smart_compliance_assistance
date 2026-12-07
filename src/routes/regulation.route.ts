@@ -22,12 +22,8 @@ export const regulationAdminRouter = Router();
  *       previous version is marked superseded. Requires the x-admin-key header.
  *     tags:
  *       - Regulations
- *     parameters:
- *       - in: header
- *         name: x-admin-key
- *         required: true
- *         schema:
- *           type: string
+ *     security:
+ *       - AdminKey: []
  *     requestBody:
  *       required: true
  *       content:
@@ -54,7 +50,9 @@ export const regulationAdminRouter = Router();
  *       400:
  *         description: Invalid input
  *       401:
- *         description: Invalid or missing admin key
+ *         description: Missing or invalid admin key (x-admin-key header)
+ *       503:
+ *         description: Admin routes are switched off (ADMIN_API_KEY not set)
  *       502:
  *         description: Embedding failed; nothing was stored
  */
