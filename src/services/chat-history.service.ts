@@ -7,14 +7,18 @@ export const saveMessage = async (
     content: string,
     citations?: any,
     piiRedacted: boolean = false,
-    confidenceScore?: number
+    confidenceScore?: number,
+    userId?: string | number
 ) => {
     if (!sessionId || isNaN(sessionId)) {
         throw new Error(`Invalid sessionId: ${sessionId}`);
     }
 
-    const sessionExists = await prisma.chatSession.findUnique({
-        where: { id: sessionId }
+    const sessionExists = await prisma.chatSession.findFirst({
+        where: {
+            id: sessionId,
+            ...(userId ? { userId } : {})
+        }
     });
 
     if (!sessionExists) {
@@ -34,7 +38,16 @@ export const saveMessage = async (
     return message;
 };
 
-export const getSessionMessages = async (sessionId: number) => {
+export const getSessionMessages = async (sessionId: number, userId?: string | number) => {
+    if (userId) {
+        const sessionExists = await prisma.chatSession.findFirst({
+            where: { id: sessionId, userId }
+        });
+        if (!sessionExists) {
+            return [];
+        }
+    }
+
     const messages = await prisma.chatMessage.findMany({
         where: { sessionId },
         orderBy: { createdAt: 'asc' }
@@ -49,19 +62,21 @@ export const getSessionMessages = async (sessionId: number) => {
     }));
 };
 
-export const createSession = async (firstMessage?: string) => {
+export const createSession = async (firstMessage?: string, userId?: string | number) => {
     const session = await prisma.chatSession.create({
         data: {
             title: firstMessage 
                 ? firstMessage.substring(0, 50) + (firstMessage.length > 50 ? '...' : '')
-                : 'New Chat'
+                : 'New Chat',
+            ...(userId ? { userId } : {})
         }
     });
     return session;
 };
 
-export const getRecentSessions = async (limit: number = 10) => {
+export const getRecentSessions = async (limit: number = 10, userId?: string | number) => {
     const sessions = await prisma.chatSession.findMany({
+        where: userId ? { userId } : undefined,
         orderBy: { updatedAt: 'desc' },
         take: limit,
         include: {
@@ -74,9 +89,12 @@ export const getRecentSessions = async (limit: number = 10) => {
     return sessions;
 };
 
-export const getSessionWithMessages = async (sessionId: number) => {
-    const session = await prisma.chatSession.findUnique({
-        where: { id: sessionId },
+export const getSessionWithMessages = async (sessionId: number, userId?: string | number) => {
+    const session = await prisma.chatSession.findFirst({
+        where: {
+            id: sessionId,
+            ...(userId ? { userId } : {})
+        },
         include: {
             messages: {
                 orderBy: { createdAt: 'asc' }

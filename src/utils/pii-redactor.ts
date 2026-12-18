@@ -123,23 +123,19 @@ export const redactPII = async (text: string): Promise<RedactionResult> => {
   let nameCounter = 1;
 
   EMAIL_REGEX.lastIndex = 0;
-  const emailMatches = text.matchAll(EMAIL_REGEX);
-  for (const match of emailMatches) {
-    const value = match[0];
+  redactedText = text.replace(EMAIL_REGEX, (match) => {
     const placeholder = `[EMAIL_${emailCounter}]`;
-
     detectedPII.push({
       type: 'email',
-      value,
+      value: match,
       placeholder,
       confidence: 1.0
     });
-
-    redactedText = redactedText.replace(value, placeholder);
     emailCounter++;
-  }
+    return placeholder;
+  });
 
-  let aiNames = await detectNamesWithAI(text);
+  let aiNames = await detectNamesWithAI(redactedText);
   const detectedNames = new Set<string>();
 
   for (const candidate of aiNames) {
@@ -148,12 +144,10 @@ export const redactPII = async (text: string): Promise<RedactionResult> => {
     }
   }
 
-  if (detectedNames.size === 0) {
-    const regexNames = detectNamesWithRegex(text);
-    for (const candidate of regexNames) {
-      if (validateNameCandidate(candidate.name, candidate.confidence)) {
-        detectedNames.add(candidate.name);
-      }
+  const regexNames = detectNamesWithRegex(redactedText);
+  for (const candidate of regexNames) {
+    if (validateNameCandidate(candidate.name, candidate.confidence)) {
+      detectedNames.add(candidate.name);
     }
   }
 

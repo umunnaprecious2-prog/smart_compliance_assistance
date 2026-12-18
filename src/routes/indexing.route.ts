@@ -3,6 +3,21 @@ import { indexAllDocuments, getIndexingStatus } from '../services/indexing.servi
 
 const indexRouter = Router();
 
+indexRouter.use((req, res, next) => {
+  const adminToken = process.env.ADMIN_TOKEN;
+  const authHeader = req.headers['authorization'];
+  const xAdminToken = req.headers['x-admin-token'];
+
+  const providedToken = xAdminToken || authHeader;
+  const bearerToken = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+  if (!adminToken || (providedToken !== adminToken && bearerToken !== adminToken)) {
+    return res.status(401).json({ error: 'Unauthorized: Admin access required' });
+  }
+
+  next();
+});
+
 /**
  * @swagger
  * /api/admin/index/status:

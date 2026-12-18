@@ -50,13 +50,27 @@ export const calculateConfidence = (chunks: any[], question: string, piiRedacted
 
 export const generateAIResponse = async (question: string, sessionId?: number, documentId?: number) => {
     try {
+        let piiRedacted = false;
+        let totalEmailCount = 0;
+        let totalNameCount = 0;
+
         let conversationContext = '';
         if (sessionId) {
             const previousMessages = await getSessionMessages(sessionId);
 
-            conversationContext = previousMessages
-                .map((msg: { role: string; content: any; }) => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`)
-                .join('\n\n');
+            const formattedMessages = [];
+            for (const msg of previousMessages) {
+                let content = msg.content;
+                if (await containsPII(content)) {
+                    const redactionResult = await redactPII(content);
+                    content = redactionResult.redactedText;
+                    piiRedacted = true;
+                    totalEmailCount += redactionResult.detectedPII.filter(p => p.type === 'email').length;
+                    totalNameCount += redactionResult.detectedPII.filter(p => p.type === 'name').length;
+                }
+                formattedMessages.push(`${msg.role === 'user' ? 'User' : 'Assistant'}: ${content}`);
+            }
+            conversationContext = formattedMessages.join('\n\n');
         }
 
         const relevantChunks: any = await semanticSearch(question, 5, documentId);
@@ -65,9 +79,6 @@ export const generateAIResponse = async (question: string, sessionId?: number, d
             ? relevantChunks.map((c: any) => `ID: ${c.id}\nContent: ${c.content}`).join("\n\n")
             : "No relevant document excerpts found.";
 
-        let piiRedacted = false;
-        let totalEmailCount = 0;
-        let totalNameCount = 0;
         let redactedQuestion = question;
 
         if (await containsPII(question)) {
@@ -110,9 +121,6 @@ QUESTION: ${redactedQuestion}
 
 ANSWER:
 `;
-
-        console.log("--- CONSTRUCTED PROMPT ---");
-        console.log(prompt);
 
         if (!process.env.GEMINI_API_KEY) {
             throw new Error("GEMINI_API_KEY is not configured");
@@ -175,18 +183,26 @@ export const generateAIResponseStream = async function* (
     documentId?: number
 ): AsyncGenerator<string> {
     try {
+        let piiRedacted = false;
         let conversationContext = '';
         if (history && history.length > 0) {
-            conversationContext = history
-                .map((msg: any) => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`)
-                .join('\n\n');
+            const formattedMessages = [];
+            for (const msg of history) {
+                let content = msg.content;
+                if (await containsPII(content)) {
+                    const redactionResult = await redactPII(content);
+                    content = redactionResult.redactedText;
+                    piiRedacted = true;
+                }
+                formattedMessages.push(`${msg.role === 'user' ? 'User' : 'Assistant'}: ${content}`);
+            }
+            conversationContext = formattedMessages.join('\n\n');
         }
 
         let contextText = chunks && chunks.length > 0
             ? chunks.map((c: any) => `ID: ${c.id}\nContent: ${c.content}`).join("\n\n")
             : "No relevant document excerpts found.";
 
-        let piiRedacted = false;
         if (await containsPII(question)) {
             const redactionResult = await redactPII(question);
             question = redactionResult.redactedText;

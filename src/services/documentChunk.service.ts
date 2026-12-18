@@ -51,9 +51,9 @@ export const processAndSaveChunks = async (chunks: string[], sourceName: string)
   return updatedResult!;
 };
 
-export const getLatestDocument = async () => {
+export const getLatestDocument = async (userId?: string) => {
   return await prisma.document.findFirst({
+    where: userId ? { userId } : undefined,
     orderBy: { createdAt: 'desc' }
   });
 };
-

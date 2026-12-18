@@ -7,7 +7,7 @@ import { processAndSaveChunks } from '../services/documentChunk.service.ts';
 import { prisma } from '../lib/prisma.ts';
 
 const router = express.Router();
-const upload = multer({ dest: 'uploads/' });
+const upload = multer({ dest: 'uploads/', limits: { fileSize: 10 * 1024 * 1024 } });
 
 /**
  * @swagger
